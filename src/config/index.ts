@@ -8,6 +8,7 @@ export * from './road';
 export * from './physics';
 export * from './engine';
 export * from './gearbox';
+export * from './resistance';
 export * from './scoring';
 export * from './difficulty';
 export * from './traffic';

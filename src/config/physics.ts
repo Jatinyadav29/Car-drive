@@ -1,4 +1,4 @@
-/** The player car's handling (arcade target-speed model, ADR-002, driven by the engine and gearbox since 2.2) and nitro. */
+/** The player car's handling (arcade target-speed model, ADR-002, driven by the engine and gearbox since 2.2, with road load since 2.4) and nitro. */
 import { kmh } from './units';
 
 export const PLAYER = {
@@ -22,11 +22,14 @@ export const PLAYER = {
    */
   throttleBand: 3,
   minThrottle: 0.2,
-  /** Extra acceleration while boosting, on top of the engine's (nitro torque arrives in 2.4). */
-  nitroAccel: 10,
+  /** Brake deceleration above the target, on top of drag and rolling resistance (task 2.4). */
   brakeDecel: 32,
-  /** Natural deceleration when above target speed without braking. */
-  coastDecel: 9,
+  /**
+   * Arcade lift-off deceleration above the target without braking, on top of
+   * drag, rolling resistance and engine braking (task 2.4), which alone are
+   * only 1–2 m/s². Nitro's push is `ENGINE.nitroTorque`.
+   */
+  liftOffDecel: 7,
   /** Max sideways speed at low / high forward speed. */
   lateralSpeedLow: 11,
   lateralSpeedHigh: 15,

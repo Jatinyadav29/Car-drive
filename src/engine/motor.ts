@@ -20,6 +20,7 @@ export interface MotorSpec {
   inertia: number;
   idleThrottle: number;
   idleBand: number;
+  nitroTorque: number;
 }
 
 export interface MotorState {
@@ -72,6 +73,8 @@ export function powerAt(spec: MotorSpec, rpm: number): number {
  *   revs freely against its own inertia.
  * - The rev limiter cuts fuel at `limiterRpm` and restores it once revs fall
  *   `limiterHysteresis` below, which gives the familiar bounce off the limiter.
+ * - `boostTorque`: extra full-throttle torque (nitro, 2.4). It scales with the
+ *   throttle and is cut with the fuel.
  */
 export function stepMotor(
   m: MotorState,
@@ -79,6 +82,7 @@ export function stepMotor(
   driverThrottle: number,
   coupledRpm: number | null,
   dt: number,
+  boostTorque = 0,
 ): number {
   if (coupledRpm !== null) m.rpm = Math.max(spec.idleRpm, coupledRpm);
 
@@ -88,7 +92,7 @@ export function stepMotor(
   const idleAssist = clamp((spec.idleRpm - m.rpm) / spec.idleBand, 0, 1) * spec.idleThrottle;
   const throttle = m.limiter ? 0 : Math.max(clamp(driverThrottle, 0, 1), idleAssist);
   m.throttle = throttle;
-  m.torque = throttle * torqueAt(spec, m.rpm) - (1 - throttle) * frictionAt(spec, m.rpm);
+  m.torque = throttle * (torqueAt(spec, m.rpm) + boostTorque) - (1 - throttle) * frictionAt(spec, m.rpm);
 
   if (coupledRpm === null) {
     m.rpm = Math.max(0, m.rpm + (m.torque / spec.inertia) * RAD_PER_SEC_TO_RPM * dt);

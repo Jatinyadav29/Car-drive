@@ -34,4 +34,10 @@ export const ENGINE = {
   /** The idle controller opens the throttle up to `idleThrottle`, reached `idleBand` rpm below idle. */
   idleThrottle: 0.5,
   idleBand: 150,
+  /**
+   * Extra crank torque while boosting (task 2.4), scaled by the throttle like
+   * the engine's own. It goes through the gear, so nitro pulls hardest in low
+   * gears, and the rev limiter cuts it with the fuel.
+   */
+  nitroTorque: 800,
 } as const;

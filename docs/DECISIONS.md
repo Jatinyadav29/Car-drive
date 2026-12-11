@@ -24,6 +24,8 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 
 **Update (task 2.2):** done as planned. Input still picks the target speed, but the acceleration towards it is engine torque through the gearbox (`engine/gearbox.ts`), and `topSpeed` is capped by the gearing at the limiter. Deceleration (brake, coast) stays target-based until drag and rolling resistance (2.4).
 
+**Update (task 2.4):** air drag, rolling resistance and engine braking now act on the car (`engine/resistance.ts`), and nitro is crank torque through the gear. The target-speed model still decides intent: below the target the car climbs with the net force, at the target it holds (a hold-throttle feed-forward keeps the rpm and throttle honest for audio), and above it an arcade `liftOffDecel` or `brakeDecel` is added to the road load, because real coasting (1–2 m/s²) is too slow for the game. `topSpeed` is also capped where nitro's drive force falls to drag.
+
 ## ADR-003: zustand for UI state only; per-frame values bypass React
 **Status:** Accepted
 **Decision:** The zustand store holds phase, settings, best record and load state. Values that change every frame (speed, score, nitro) are read from `game` and written to the DOM through refs in a `requestAnimationFrame` loop (`Hud.tsx`).

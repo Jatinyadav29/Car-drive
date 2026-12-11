@@ -76,13 +76,26 @@ describe('car capabilities', () => {
 
   it('drives the player: nitro reaches the car top speed, brake holds its floor', () => {
     const g = new Game(1);
+    const boostFor = (seconds: number) => {
+      let peak = 0;
+      for (let i = 0; i < 60 * seconds; i++) {
+        g.step(DT, { ...idle, nitro: true });
+        g.player.nitro = 1;
+        peak = Math.max(peak, g.player.speed);
+        for (const o of g.obstacles) o.active = false;
+      }
+      return peak;
+    };
+    g.start(PROFILES.sluggish);
+    expect(boostFor(12)).toBeCloseTo(PROFILES.sluggish.topSpeed, 1);
+    g.start(PROFILES.default);
+    expect(boostFor(12)).toBeCloseTo(PROFILES.default.topSpeed, 1);
+    // Caps are a ceiling, not a promise: a car whose engine can't reach
+    // them (2.4: nitro is cut by the rev limiter) tops out where its physics does.
     g.start(PROFILES.fast);
-    for (let i = 0; i < 60 * 12; i++) {
-      g.step(DT, { ...idle, nitro: true });
-      g.player.nitro = 1;
-      for (const o of g.obstacles) o.active = false;
-    }
-    expect(g.player.speed).toBeCloseTo(PROFILES.fast.topSpeed, 1);
+    const peak = boostFor(12);
+    expect(peak).toBeLessThan(PROFILES.fast.topSpeed);
+    expect(peak).toBeGreaterThanOrEqual(PROFILES.default.topSpeed - 0.1);
 
     g.start(PROFILES.lowBrake);
     for (let i = 0; i < 60 * 12; i++) {

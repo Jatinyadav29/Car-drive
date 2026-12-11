@@ -33,7 +33,7 @@ export interface Drivetrain {
   /** +1 for the current or last upshift, -1 for a downshift. */
   shiftDir: -1 | 1;
   mode: ShiftMode;
-  /** Forward acceleration the drivetrain gave in the last step (m/s², never negative). */
+  /** Forward acceleration the drivetrain gave in the last step (m/s²). Negative is engine braking. */
   accel: number;
 }
 
@@ -122,9 +122,10 @@ export function autoGear(spec: GearboxSpec, gear: number, speed: number, demand:
 
 /**
  * Advances the drivetrain by `dt` at road speed `speed` with throttle
- * `demand` (0..1), and returns the forward acceleration it gives (m/s²).
- * Engine braking isn't applied to the car yet: coasting and braking stay
- * with the target-speed model until drag and rolling resistance land (2.4).
+ * `demand` (0..1) and `boostTorque` extra crank torque (nitro), and returns
+ * the forward acceleration it gives (m/s²). It is negative with the throttle
+ * closed (engine braking) or on the limiter, and 0 mid-shift. Road load
+ * (drag, rolling) is separate: `engine/resistance.ts`.
  */
 export function stepDrivetrain(
   d: Drivetrain,
@@ -133,6 +134,7 @@ export function stepDrivetrain(
   speed: number,
   demand: number,
   dt: number,
+  boostTorque = 0,
 ): number {
   if (d.mode === 'auto') shiftTo(d, spec, autoGear(spec, d.gear, speed, demand));
 
@@ -144,7 +146,7 @@ export function stepDrivetrain(
     return 0;
   }
 
-  const torque = stepMotor(d.motor, engine, demand, rpmAtSpeed(spec, d.gear, speed), dt);
-  d.accel = Math.max(0, wheelForce(spec, d.gear, torque)) / spec.mass;
+  const torque = stepMotor(d.motor, engine, demand, rpmAtSpeed(spec, d.gear, speed), dt, boostTorque);
+  d.accel = wheelForce(spec, d.gear, torque) / spec.mass;
   return d.accel;
 }

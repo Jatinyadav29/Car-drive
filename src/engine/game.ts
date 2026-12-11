@@ -7,18 +7,24 @@ import {
   NITRO,
   PERFORMANCE,
   PLAYER,
+  RESISTANCE,
   ROAD,
   ROAD_HALF_WIDTH,
   SCORING,
 } from '../config';
 import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
-import { createDrivetrain, manualShift, stepDrivetrain, topGear, type Drivetrain, type ShiftMode } from './gearbox';
+import { createDrivetrain, manualShift, stepDrivetrain, type Drivetrain, type ShiftMode } from './gearbox';
+import { frictionAt } from './motor';
+import { holdThrottle, roadLoad } from './resistance';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
 import { approach, clamp, createRng, damp, type Rng } from './math';
 import { Traffic } from './traffic';
 import type { GameEvent, InputState, Obstacle, PlayerState, RunStats, SimPhase } from './types';
 
 type Listener = (event: GameEvent) => void;
+
+/** Within this much above its target speed (m/s) the car holds the speed rather than lifting off. */
+const HOLD_TOLERANCE = 0.05;
 
 const freshPlayer = (): PlayerState => ({
   x: 0,
@@ -198,12 +204,17 @@ export class Game {
   }
 
   /**
-   * Throttle demand for a target speed: the gap over `throttleBand`, with a
-   * floor of `minThrottle` while below target. 0 at or above target.
+   * Throttle demand for a target speed: what it takes to hold the speed
+   * against the road load (2.4), plus the gap over `throttleBand`, with a
+   * floor of `minThrottle` while below target. At the target it just holds;
+   * above it the foot is off (0).
    */
   private throttleDemand(speed: number, target: number) {
-    if (speed >= target) return 0;
-    return clamp((target - speed) / PLAYER.throttleBand, PLAYER.minThrottle, 1);
+    if (speed > target + HOLD_TOLERANCE) return 0;
+    const d = this.drivetrain;
+    const hold = holdThrottle(GEARBOX, ENGINE, frictionAt(ENGINE, d.motor.rpm), d.gear, speed, roadLoad(RESISTANCE, GEARBOX.mass, speed));
+    if (speed >= target) return hold;
+    return clamp(hold + (target - speed) / PLAYER.throttleBand, PLAYER.minThrottle, 1);
   }
 
   private updatePlayer(dt: number, input: InputState) {
@@ -264,17 +275,25 @@ export class Game {
       manualShift(d, GEARBOX, ENGINE, p.speed, this.queuedShift);
       this.queuedShift = 0;
     }
-    const driveAccel = stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, demand, dt);
+    // Nitro is extra crank torque (2.4): it goes through the gear and the rev
+    // limiter cuts it, so a manual driver can't boost past a gear's top speed.
+    const driveAccel = stepDrivetrain(d, GEARBOX, ENGINE, p.speed, demand, dt, p.boosting ? ENGINE.nitroTorque : 0);
+    const loadDecel = roadLoad(RESISTANCE, GEARBOX.mass, p.speed) / GEARBOX.mass;
+    const prevSpeed = p.speed;
     if (p.speed < target) {
-      // Nitro's extra push stops while the limiter cuts in an engaged lower
-      // gear, so a manual driver can't boost past that gear's top speed. Top
-      // gear is left to `caps.topSpeed`, which stays the cap (ADR-008).
-      const limited = d.shiftTimer <= 0 && d.motor.limiter && d.gear < topGear(GEARBOX);
-      const nitroAccel = p.boosting && !limited ? PLAYER.nitroAccel : 0;
-      p.speed = approach(p.speed, target, (driveAccel + nitroAccel) * dt);
+      // Climb towards the target with the net force. Mid-shift or on the
+      // limiter it is negative and the car loses a little speed.
+      const net = driveAccel - loadDecel;
+      p.speed = net > 0 ? approach(p.speed, target, net * dt) : p.speed + net * dt;
     } else {
-      p.speed = approach(p.speed, target, (p.braking ? PLAYER.brakeDecel : PLAYER.coastDecel) * dt);
+      // Above the target: road load and engine braking, plus the brake or the arcade lift-off.
+      const decel = (p.braking ? PLAYER.brakeDecel : PLAYER.liftOffDecel) + loadDecel - Math.min(0, driveAccel);
+      p.speed = approach(p.speed, target, decel * dt);
     }
+    // The car never drops below the brake floor by itself (ADR-008): traffic must keep falling back.
+    p.speed = Math.max(p.speed, Math.min(prevSpeed, this.minSpeed()));
+    // Top speed stays capped by the car's capabilities, which feed the spawner.
+    p.speed = Math.min(p.speed, Math.max(prevSpeed, caps.topSpeed));
 
     // Steering: manual input wins; otherwise seek a swiped lane.
     let axis = clamp(input.steer, -1, 1);

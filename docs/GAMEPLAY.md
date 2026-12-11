@@ -63,7 +63,7 @@ The car gets to its target speed through a six-speed automatic gearbox. It pulls
 **Manual gearbox:** pick **Gearbox → Manual** in the settings (start screen or pause menu; it is saved and can be changed mid-run). Then Z / X (or the **−** / **+** buttons on touch) shift one gear down or up, and the box never shifts by itself. The HUD shows the gear at the top-left of the speedometer: `A4` in auto, `M4` in manual. It dims during a shift and turns red on the rev limiter.
 - A downshift that would over-rev the engine is refused.
 - A shift pressed during a shift is kept and made as soon as the clutch closes, so a quick double tap goes down two gears.
-- On the limiter the car holds the gear's top speed, and nitro can't push past it (except in 6th, where the car's top speed is the cap).
+- On the limiter the car holds the gear's top speed, and nitro can't push past it: the limiter cuts nitro with the fuel. In 6th the car's top speed (265 km/h) comes first.
 - A gear that is too tall pulls weakly, so after a hit, shift down to get going again.
 - The menu attract mode and the wreck after game over always shift by themselves.
 

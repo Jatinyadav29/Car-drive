@@ -1,5 +1,5 @@
 import GUI from 'lil-gui';
-import { CAMERA, DIFFICULTY, EFFECTS, ENGINE, GEARBOX, LIVES, NITRO, PLAYER, SCORING, WORLD } from '../config';
+import { CAMERA, DIFFICULTY, EFFECTS, ENGINE, GEARBOX, LIVES, NITRO, PLAYER, RESISTANCE, SCORING, WORLD } from '../config';
 import type { Game } from '../engine/game';
 
 /** Config objects are `as const` for the app, but plain objects at runtime: the panel writes to them. */
@@ -75,8 +75,8 @@ export function mountPanel(game: Game): () => void {
 
   section(gui, 'PLAYER', PLAYER, [
     ['cruiseSpeedStart', 50, 200], ['cruiseSpeedEnd', 80, 250], ['throttleSpeed', 120, 300],
-    ['nitroSpeed', 180, 360], ['throttleBand', 0.5, 15, 0.5], ['minThrottle', 0, 1, 0.01], ['nitroAccel', 0, 40, 0.5],
-    ['brakeDecel', 5, 60, 0.5], ['coastDecel', 1, 25, 0.5], ['lateralSpeedLow', 4, 25, 0.5],
+    ['nitroSpeed', 180, 360], ['throttleBand', 0.5, 15, 0.5], ['minThrottle', 0, 1, 0.01],
+    ['brakeDecel', 5, 60, 0.5], ['liftOffDecel', 0, 20, 0.5], ['lateralSpeedLow', 4, 25, 0.5],
     ['lateralSpeedHigh', 4, 30, 0.5], ['lateralResponse', 2, 30, 0.5], ['laneSeekGain', 0.5, 4, 0.1],
     ['hitboxScale', 0.5, 1.2, 0.01],
   ], ['cruiseSpeedStart', 'cruiseSpeedEnd', 'throttleSpeed', 'nitroSpeed']);
@@ -85,7 +85,10 @@ export function mountPanel(game: Game): () => void {
   section(gui, 'ENGINE', ENGINE, [
     ['idleRpm', 500, 1500, 10], ['redlineRpm', 4000, 9000, 50], ['limiterRpm', 4000, 9500, 50],
     ['limiterHysteresis', 0, 1000, 10], ['frictionIdle', 0, 100, 1], ['frictionMax', 0, 300, 1],
-    ['inertia', 0.1, 3, 0.05],
+    ['inertia', 0.1, 3, 0.05], ['nitroTorque', 0, 1500, 10],
+  ]);
+  section(gui, 'RESISTANCE', RESISTANCE, [
+    ['airDensity', 0.5, 2, 0.01], ['dragArea', 0, 2, 0.01], ['rollingCoeff', 0, 0.05, 0.001],
   ]);
   section(gui, 'GEARBOX', GEARBOX, [
     ['finalDrive', 2, 5, 0.01], ['efficiency', 0.5, 1, 0.01], ['wheelRadius', 0.25, 0.5, 0.005],

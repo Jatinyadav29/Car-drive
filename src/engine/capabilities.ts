@@ -1,6 +1,6 @@
-import { ENGINE, GEARBOX, PLAYER } from '../config';
-import { gearedTopSpeed } from './gearbox';
+import { ENGINE, GEARBOX, PLAYER, RESISTANCE } from '../config';
 import { clamp, lerp } from './math';
+import { terminalSpeed } from './resistance';
 
 /**
  * What the player's car can physically do (ADR-008). The spawner sizes its
@@ -20,13 +20,14 @@ export interface CarCapabilities {
 
 /**
  * The capabilities of the current (single) player car, read from `PLAYER`,
- * `ENGINE` and `GEARBOX`. Top speed is the nitro target, or lower if the
- * gearing hits the rev limiter first. Read at call time, so dev-panel edits
- * apply from the next run.
+ * `ENGINE`, `GEARBOX` and `RESISTANCE`. Top speed is the nitro target, or
+ * lower if the car runs out of pull first: top gear at the rev limiter, or
+ * where drive force with nitro falls to drag (2.4). Read at call time, so
+ * dev-panel edits apply from the next run.
  */
 export function playerCapabilities(): CarCapabilities {
   return {
-    topSpeed: Math.min(PLAYER.nitroSpeed, gearedTopSpeed(GEARBOX, ENGINE)),
+    topSpeed: Math.min(PLAYER.nitroSpeed, terminalSpeed(GEARBOX, ENGINE, RESISTANCE, ENGINE.nitroTorque)),
     lateralSpeedLow: PLAYER.lateralSpeedLow,
     lateralSpeedHigh: PLAYER.lateralSpeedHigh,
     minSpeedOverFlow: PLAYER.brakeSpeedOverFlow,

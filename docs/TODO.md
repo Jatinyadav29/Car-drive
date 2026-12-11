@@ -58,7 +58,13 @@
   - [x] *(new)* Fix: nitro could push past a lower gear's limiter in manual mode
   - [x] 9 unit tests, 5 `verify` checks (43), and the landscape layout check covers the gear buttons
   - [ ] *(new)* Playtest manual on a real phone: button size and placement, and whether a shift-light or haptic tick is needed (with 2.7)
-- [ ] **2.4** Drag, rolling resistance, nitro torque
+- [x] **2.4** Drag, rolling resistance, nitro torque
+  - [x] `engine/resistance.ts` + `config/resistance.ts` (`RESISTANCE`): drag, rolling resistance, `holdThrottle()` feed-forward, `terminalSpeed()`
+  - [x] Engine braking reaches the car; `coastDecel` → `liftOffDecel` on top of the road load
+  - [x] Nitro is `ENGINE.nitroTorque` through the gear (replaces `nitroAccel`); the limiter cuts it, so the 2.3 special case is gone
+  - [x] `topSpeed` also capped where nitro meets drag; dev-panel `RESISTANCE` folder and `nitroTorque`
+  - [x] 13 unit tests (96), `verify` 43/43
+  - [ ] *(new)* Playtest the coast and nitro feel in the browser with 2.2's playtest
 - [ ] **2.5** Speed-sensitive steering, body roll/pitch, grip and slide
 - [ ] **2.6** Engine audio tied to RPM, shift and backfire sounds
 - [ ] **2.7** HUD tachometer and gear indicator

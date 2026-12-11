@@ -38,8 +38,8 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 | `brakeSpeedOverFlow` | 1.25 | Brake target = traffic speed × this (`minSpeedOverFlow`, also used by the work-zone look-ahead). Must be > 1 so you never fall back into traffic. | 1.1–1.6 |
 | `throttleBand` | 3 m/s | Throttle demand is the gap to the target over this. Smaller makes the gearbox kick down for small speed gaps. | 1–8 |
 | `minThrottle` | 0.2 | Least throttle while below the target, so engine braking never stalls the approach. | 0.2–0.5 (below 0.2 the car can stall short of the target near the limiter; a test checks) |
-| `nitroAccel` | 10 m/s² | Extra acceleration while boosting, on top of the engine's. (Until 2.2 this was the total, 24, and `accel` was a flat 11.) | 5–20 |
-| `brakeDecel` / `coastDecel` | 32 / 9 m/s² | Deceleration when braking / coasting above the target. | 20–45 / 4–15 |
+| `brakeDecel` | 32 m/s² | Brake deceleration above the target, on top of the road load. | 20–45 |
+| `liftOffDecel` | 7 m/s² | Arcade lift-off deceleration above the target without braking, on top of the road load and engine braking (together about 1–2.5 m/s²). Replaced `coastDecel` (9, the whole coast) in 2.4. | 3–12 |
 | `lateralSpeedLow` / `lateralSpeedHigh` ⚠️ | 11 / 15 m/s | Max sideways speed at low / top speed. Both go into `CarCapabilities`, and `High` feeds the spawner's gap maths. | 8–14 / 12–20 |
 | `lateralResponse` | 12 | Damping rate towards the target sideways speed (higher feels snappier). | 6–20 |
 | `laneSeekGain` | 1.6 | P-gain when auto-steering to a swiped lane. | 1–3 (higher overshoots) |
@@ -73,6 +73,7 @@ Read by `engine/motor.ts`, which drives the car through the gearbox (2.2). The s
 | `frictionIdle` / `frictionMax` | 25 / 110 N·m | Engine braking with the throttle closed, at idle and at the limiter. | 10–60 / 60–200 |
 | `inertia` | 0.6 kg·m² | How quickly the engine revs out of gear (during shifts). Lower revs faster. | 0.2–1.5 |
 | `idleThrottle` / `idleBand` | 0.5 / 150 rpm | The idle controller opens the throttle up to this much, reached this far below idle. | 0.2–1 / 50–400 |
+| `nitroTorque` ⚠️ | 800 N·m | Extra crank torque while boosting, through the gear (strongest in low gears), cut by the limiter. 205 → 265 km/h takes about 1.8 s of a 3.1 s tank. It replaced `PLAYER.nitroAccel` (10 m/s²) in 2.4. Too low and drag can stop nitro short of `nitroSpeed`, which lowers `topSpeed` and so the spawner's gaps. | 400–1200 |
 
 ## Gearbox (`GEARBOX`, `gearbox.ts`)
 
@@ -88,6 +89,18 @@ Read by `engine/gearbox.ts`. Everything is live in the dev panel, but the car's 
 | `shiftTime` | 0.18 s | Clutch-open time per shift (no drive). | 0.05–0.4 |
 | `upshiftRpm` / `downshiftRpm` | 6300 / 4000 | Auto-mode shift points at full throttle. | Up ≤ `redlineRpm`. Down must stay below up × the smallest ratio step. |
 | `cruiseUpshiftRpm` / `cruiseDownshiftRpm` | 3000 / 1500 | Auto-mode shift points with no throttle demand. Demand in between interpolates. | Same rule. Down must be above idle. |
+
+
+## Road load (`RESISTANCE`, `resistance.ts`)
+
+Read by `engine/resistance.ts` (task 2.4). Live in the dev panel; the car's top speed is re-derived at the next run. Mass is `GEARBOX.mass`.
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `airDensity` | 1.2 kg/m³ | Air density in the drag formula `½·ρ·CdA·v²`. | 1.0–1.3 |
+| `dragArea` ⚠️ | 0.7 m² | Drag coefficient × frontal area. Drag is about 0.25 m/s² at 95 km/h and 2.0 m/s² at 265 km/h. With nitro the car must still beat it at `nitroSpeed`, or `topSpeed` (and the spawner's gaps) drops; a test checks the default. | 0.5–1.2 |
+| `rollingCoeff` | 0.013 | Tyre rolling resistance × weight: a constant 0.13 m/s² while moving. | 0.008–0.02 |
+| `gravity` | 9.81 m/s² | For rolling resistance. | — |
 
 ## Lives and damage (`LIVES`, `scoring.ts`)
 

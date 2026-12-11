@@ -4,6 +4,18 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M2 task 2.4: drag, rolling resistance and nitro torque
+- New `engine/resistance.ts` and `config/resistance.ts` (`RESISTANCE`): air drag (`½·ρ·CdA·v²`, Cd·A 0.7 m²) and rolling resistance (`Crr·m·g`). Below the target the car climbs with drive force minus this road load; above it, the road load and engine braking (the drivetrain now returns negative force with the throttle closed) add to the arcade `liftOffDecel` or `brakeDecel`.
+  **Why:** the fourth part of M2's drivetrain. The car now pulls hard low down, fades at the top, and slows faster from high speed than from low.
+- **Nitro is engine torque.** `PLAYER.nitroAccel` (a flat 10 m/s²) is replaced by `ENGINE.nitroTorque` (800 N·m at the crank), which goes through the gear and is cut with the fuel by the rev limiter. That replaces 2.3's special case for boosting in a lower gear.
+- `PLAYER.coastDecel` (9 m/s², the whole coast) is replaced by `liftOffDecel` (7 m/s²) on top of the road load and engine braking.
+- `holdThrottle()` gives the throttle that exactly balances the road load, used as a feed-forward in the throttle demand, so the car still holds its cruise speed and the engine shows a realistic part throttle there (for engine audio, 2.6).
+- `playerCapabilities().topSpeed` is now `min(nitroSpeed, terminalSpeed())`: also capped where nitro's drive force falls to drag, so a draggy car (dev panel, or per-car stats in 3.1) gets the spawner gaps it really needs. The default car is unchanged at 265 km/h. Speed is clamped to the caps and never falls below the brake floor by itself (mid-shift or on the limiter the net force is negative).
+- Feel (unit-test measurements): 70 → 150 km/h 2.9 s (2.7), 150 → 205 km/h about 4.0 s (3.6 with no drag; the last 5 km/h is the `throttleBand` taper), nitro 205 → 264 km/h 1.8 s with 42% of the tank left (before: about 1.2 s), coast 265 km/h → cruise 5.4 s (5.2), brake 205 km/h → floor 1.1 s.
+- Dev panel: new `RESISTANCE` folder and `ENGINE.nitroTorque`; `nitroAccel` and `coastDecel` removed.
+- New `resistance.test.ts` (tests 83 → 96): drag and rolling resistance, hold throttle balancing the load, nitro pulling harder in low gears and being cut by the limiter, terminal speed (default and draggy car, which lowers `topSpeed`), coasting faster from high speed, holding cruise on part throttle, a full tank reaching top speed from the throttle speed, and the brake floor. The capabilities test now checks that caps are a ceiling: a 340 km/h profile tops out where the engine does.
+- `verify`: 43/43.
+
 ### M2 task 2.3: manual gearbox, and gear buttons on touch
 - **Manual mode.** New setting **Gearbox: Auto / Manual** (start screen and pause menu, saved in `bnr.settings.v2` as `transmission`; older saves default to auto). In manual, Z / X shift down / up and the box never shifts by itself. `app/wiring.ts` copies the setting into `game.shiftMode`, which applies only while `playing`: the menu attract mode and the wreck after game over still shift by themselves.
   **Why:** the third part of M2's drivetrain. 2.2 left `shiftTo()` ready for it.
