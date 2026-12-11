@@ -7,6 +7,7 @@ Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from
 | `units.ts` | `kmh()` (km/h → m/s) |
 | `road.ts` | `ROAD`, `ROAD_HALF_WIDTH`, `LANE_CENTERS` |
 | `physics.ts` | `PLAYER`, `NITRO` |
+| `engine.ts` | `ENGINE` (the car's engine, task 2.1) |
 | `scoring.ts` | `LIVES`, `SCORING` |
 | `difficulty.ts` | `DIFFICULTY` (the logic stays in `engine/difficulty.ts`) |
 | `traffic.ts` | `ObstacleKind`, `OBSTACLES`, `TRAFFIC` |
@@ -54,6 +55,21 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 | `regenPerSec` | 0.045 | Passive refill (~22 s from empty). | 0–0.15 |
 | `nearMissRefill` / `closePassRefill` | 0.10 / 0.05 | Refill per near miss / close pass. | 0–0.3 |
 | `minToStart` | 0.08 | Charge needed to start a boost (prevents flicker). | 0.02–0.2 |
+
+## Engine (`ENGINE`, `engine.ts`)
+
+Read by `engine/motor.ts`. **Not wired into the car yet**: changing these values has no effect in game until the gearbox lands (2.2), so they aren't in the dev panel yet. Units: rpm, N·m and kg·m².
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `idleRpm` | 850 | Speed the idle controller holds with no throttle. Also the floor while in gear (the clutch slips below it). | 600–1200 |
+| `redlineRpm` | 6500 | Red zone on the tachometer, and the auto-mode upshift point (2.2). | Below `limiterRpm` |
+| `limiterRpm` ⚠️ | 6800 | Fuel is cut at or above this. With the top gear it will set the car's top speed (2.2). | redline + 100–500 |
+| `limiterHysteresis` | 300 rpm | Fuel comes back this far below the limiter (the size of the limiter bounce). | 100–600, and the fuel-back point must stay above idle |
+| `torqueCurve` | 430 N·m at 1000 → 760 N·m from 3000 to 4500 → 560 N·m at 6800 | Full-throttle crank torque as [rpm, N·m] points in rising rpm order, linear between them and flat beyond the ends. Peak power is about 420 kW (570 PS), at 6300 rpm. | Keep the points in order. A test checks this. |
+| `frictionIdle` / `frictionMax` | 25 / 110 N·m | Engine braking with the throttle closed, at idle and at the limiter. | 10–60 / 60–200 |
+| `inertia` | 0.6 kg·m² | How quickly the engine revs out of gear (during shifts). Lower revs faster. | 0.2–1.5 |
+| `idleThrottle` / `idleBand` | 0.5 / 150 rpm | The idle controller opens the throttle up to this much, reached this far below idle. | 0.2–1 / 50–400 |
 
 ## Lives and damage (`LIVES`, `scoring.ts`)
 

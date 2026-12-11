@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5, and M2 task 2.0). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5, and M2 tasks 2.0–2.1). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -34,7 +34,7 @@ src/
   architecture.test.ts  Vitest: module boundaries (engine/ framework-free, state/ off the singletons, config/ self-contained)
   config/               every tunable, one file per domain (see CONFIG.md)
     index.ts            re-exports every file: import from 'config'
-    road · physics · scoring · difficulty · traffic · camera · render · audio · input · storage · units
+    road · physics · engine · scoring · difficulty · traffic · camera · render · audio · input · storage · units
     cars.ts             selectable cars: model, size, wheels, credit
   debug/                dev tools, lazy chunk (dev, or ?gui): index.ts, panel.ts (lil-gui), fps.ts
   garage/preview.ts     dev-only car preview (plain three.js)
@@ -43,6 +43,7 @@ src/
     game.ts             Game class: phases, player physics, contacts, scoring, events
     traffic.ts          obstacle pool, row spawner, lane changers, "no wall" guarantee
     capabilities.ts     CarCapabilities: top/lateral speed and brake floor the spawner sizes gaps from (ADR-008)
+    motor.ts            the car's engine: torque curve, rpm, idle, rev limiter, engine braking (task 2.1)
     difficulty.ts       distance → difficulty level → spawn/speed params
     input.ts            keyboard + swipe/tap + hold buttons → InputState / actions
     audio.ts            Web Audio synth (engine, wind, ambience, event sounds)
@@ -51,6 +52,7 @@ src/
     types.ts            Phase, InputState, Obstacle, PlayerState, RunStats, GameEvent
     game.test.ts        Vitest: difficulty, spawner, player, scoring, lives
     capabilities.test.ts Vitest: gap rule and no-wall guarantee for 4 capability profiles
+    motor.test.ts       Vitest: torque curve, idle hold, rev limiter, in-gear and free-rev behaviour
   state/store.ts        zustand store: phase, settings, best record, quality tier
   state/phase.ts        app Phase (adds garage), transition table, transition()
   state/phase.test.ts   Vitest: every allowed and denied transition, store phase actions
@@ -160,7 +162,10 @@ The car uses an arcade, target-speed model, not force-based physics (ADR-002). T
 - **Nitro:** needs 8% charge to start, drains 32%/s, regenerates 4.5%/s, and is refilled by near misses and close passes.
 - **Visuals** (`scene/Car.tsx`): the GLB is auto-oriented from the wheel bones and normalised to 2.1 m wide. Front bones steer, all wheels spin, and the body pitches and rolls with acceleration and lateral speed. Headlight spotlights, brake lamps (brighter when braking), a nitro flame and a blob shadow complete it. The measured footprint is sent back with `game.setCarSize()`.
 
-M2 replaces the longitudinal model with an engine, RPM and gearbox *(planned, tasks 2.1–2.5)*.
+M2 replaces the longitudinal model with an engine, RPM and gearbox *(planned, tasks 2.2–2.5)*. The engine itself exists (task 2.1) but isn't wired into the car yet, because rpm depends on the gear ratio:
+
+- **Engine** (`engine/motor.ts`, config `ENGINE`): `stepMotor(state, spec, throttle, coupledRpm, dt)` returns net crank torque. Full-throttle torque comes from an [rpm, N·m] curve (linear between points), and with the throttle closed the engine brakes with a friction torque that rises with rpm. In gear the drivetrain passes `coupledRpm` (wheel speed × ratio), and below idle the engine holds idle (slipping clutch). Out of gear (`null`) it revs freely against its inertia. An idle controller holds `idleRpm`, and the rev limiter cuts fuel at `limiterRpm` until revs fall `limiterHysteresis` below it. `redlineRpm` is for the tachometer and auto upshifts (2.2, 2.7).
+- The plan for 2.2 is to keep the target-speed model as the driver's intent, but take acceleration from engine torque through the gear instead of the constant `accel`. The car's `topSpeed` then has to come from the engine and gearing, so the spawner's guarantee (ADR-008) still holds.
 
 ## Spawning
 
@@ -225,6 +230,7 @@ flowchart LR
     Game[game.ts<br/>phase · player · contacts · score]
     Traffic[traffic.ts<br/>pool · spawner · lane changes]
     Diff[difficulty.ts]
+    Motor[motor.ts<br/>torque · rpm · limiter]
     Audio[audio.ts<br/>Web Audio synth]
     Storage[storage.ts]
     Math[math.ts · types.ts]

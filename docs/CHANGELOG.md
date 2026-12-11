@@ -4,6 +4,12 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M2 task 2.1: engine model
+- New `engine/motor.ts` (named "motor" so it isn't confused with the `engine/` folder) and `config/engine.ts` (`ENGINE`). It has a full-throttle torque curve ([rpm, N·m] points, linear between them), engine-braking friction that rises with rpm, an idle controller, a rev limiter with hysteresis, and free-revving against the engine's inertia when out of gear. `stepMotor()` takes the drivetrain's rpm while in gear, or `null` in neutral or mid-shift, and returns net crank torque. `powerAt()` gives kW, for the stat bars later (3.4).
+  **Why:** this is the first part of M2's drivetrain. Gears, drag and nitro torque (2.2–2.4) build on it.
+- **Not wired into the car yet.** Engine rpm depends on the gear ratio, so the engine starts driving the car together with the gearbox (2.2). Gameplay is unchanged, and `npm run verify` passes 37/37.
+- New `motor.test.ts` (tests 41 → 55): config sanity, curve interpolation and ends, the power peak, idle hold (from a stall and from 6000 rpm), lift-off engine braking, the limiter bounce at 60 Hz, determinism, and in-gear behaviour (following the wheels, idle hold below idle, cutting and restoring at the limiter). With the limiter disabled, 2 of them fail.
+
 ### M2 task 2.0: spawner fairness follows the car (ADR-008)
 - New `engine/capabilities.ts`: `CarCapabilities { topSpeed, lateralSpeedLow, lateralSpeedHigh, minSpeedOverFlow }`, with `playerCapabilities()` (read from `PLAYER`), `lateralSpeedAt()` and `laneShiftDistance()`.
   **Why:** the spawner sized its lane-shift gap from `PLAYER.nitroSpeed` and `lateralSpeedHigh`, and its work-zone look-ahead from `brakeSpeedOverFlow`. Gears (M2), per-car stats (3.1) and upgrades (6.6) make those per-car values, and with constants a faster car could meet rows it can't steer through.
