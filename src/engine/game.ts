@@ -1,0 +1,321 @@
+import {
+  CAMERA,
+  LANE_CENTERS,
+  LIVES,
+  NITRO,
+  PERFORMANCE,
+  PLAYER,
+  ROAD,
+  ROAD_HALF_WIDTH,
+  SCORING,
+} from '../config';
+import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
+import { approach, clamp, createRng, damp, lerp, type Rng } from './math';
+import { Traffic } from './traffic';
+import type { GameEvent, InputState, Obstacle, Phase, PlayerState, RunStats } from './types';
+
+type Listener = (event: GameEvent) => void;
+
+const freshPlayer = (): PlayerState => ({
+  x: 0,
+  vx: 0,
+  speed: PLAYER.attractSpeed,
+  steer: 0,
+  nitro: 1,
+  boosting: false,
+  braking: false,
+  lives: LIVES.max,
+  invuln: 0,
+  shake: 0,
+  flash: 0,
+  halfWidth: PLAYER.halfWidth,
+  halfLength: PLAYER.halfLength,
+});
+
+const freshStats = (): RunStats => ({
+  score: 0,
+  distance: 0,
+  topSpeed: 0,
+  nearMisses: 0,
+  bestCombo: 0,
+  duration: 0,
+});
+
+/**
+ * The whole simulation: framework-free, allocation-free per frame, and
+ * deterministic for a given seed and input sequence.
+ */
+export class Game {
+  phase: Phase = 'menu';
+  player: PlayerState = freshPlayer();
+  stats: RunStats = freshStats();
+  combo = 0;
+  comboTimer = 0;
+  multiplier = 1;
+  /** Total time simulated (drives animation even in menus). */
+  time = 0;
+  /** Distance scrolled including attract mode, for scenery. */
+  scroll = 0;
+  level = 0;
+  params: DifficultyParams = difficultyParams(0);
+  /** Lane chosen by a swipe; null when steering manually. */
+  laneTarget: number | null = null;
+
+  private rng: Rng;
+  readonly traffic: Traffic;
+  private listeners = new Set<Listener>();
+
+  constructor(seed = Date.now()) {
+    this.rng = createRng(seed);
+    this.traffic = new Traffic(this.rng);
+  }
+
+  get obstacles(): readonly Obstacle[] {
+    return this.traffic.pool;
+  }
+
+  on(listener: Listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(event: GameEvent) {
+    for (const l of this.listeners) l(event);
+  }
+
+  /** Called once the car model is measured. */
+  setCarSize(halfWidth: number, halfLength: number) {
+    this.player.halfWidth = halfWidth;
+    this.player.halfLength = halfLength;
+  }
+
+  start(seed?: number) {
+    if (seed !== undefined) this.rng = createRng(seed);
+    const { halfWidth, halfLength } = this.player;
+    this.player = { ...freshPlayer(), halfWidth, halfLength, speed: this.player.speed };
+    this.stats = freshStats();
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.multiplier = 1;
+    this.laneTarget = null;
+    this.level = 0;
+    this.params = difficultyParams(0);
+    this.traffic.reset();
+    this.phase = 'playing';
+  }
+
+  toMenu() {
+    this.traffic.reset();
+    this.phase = 'menu';
+    this.player.lives = LIVES.max;
+    this.player.invuln = 0;
+  }
+
+  pause() {
+    if (this.phase === 'playing') this.phase = 'paused';
+  }
+
+  resume() {
+    if (this.phase === 'paused') this.phase = 'playing';
+  }
+
+  /** Swipe / tap lane change: -1 left, +1 right. */
+  requestLane(direction: -1 | 1) {
+    if (this.phase !== 'playing') return;
+    const base = this.laneTarget ?? this.nearestLane(this.player.x);
+    this.laneTarget = clamp(base + direction, 0, ROAD.laneCount - 1);
+  }
+
+  nearestLane(x: number) {
+    let best = 0;
+    for (let i = 1; i < LANE_CENTERS.length; i++) {
+      if (Math.abs(LANE_CENTERS[i] - x) < Math.abs(LANE_CENTERS[best] - x)) best = i;
+    }
+    return best;
+  }
+
+  step(rawDt: number, input: InputState) {
+    if (this.phase === 'paused') return;
+    const dt = Math.min(rawDt, PERFORMANCE.maxFrameDelta);
+    this.time += dt;
+
+    if (this.phase === 'playing') {
+      this.level = difficultyAt(this.stats.distance);
+      this.params = difficultyParams(this.level);
+    }
+
+    this.updatePlayer(dt, input);
+    this.traffic.update(dt, this.player.speed, this.params, this.phase === 'playing');
+
+    if (this.phase === 'playing') {
+      this.resolveContacts();
+      this.updateScore(dt);
+    }
+  }
+
+  private minSpeed() {
+    return this.params.flowSpeed * PLAYER.brakeSpeedOverFlow;
+  }
+
+  private updatePlayer(dt: number, input: InputState) {
+    const p = this.player;
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.flash = Math.max(0, p.flash - dt * 1.6);
+    p.shake = Math.max(0, p.shake - dt * CAMERA.shakeDecay);
+
+    if (this.phase === 'menu') {
+      p.boosting = false;
+      p.braking = false;
+      p.speed = damp(p.speed, PLAYER.attractSpeed, 1.5, dt);
+      const weave = Math.sin(this.time * Math.PI * 2 * PLAYER.attractWeaveHz) * PLAYER.attractWeave;
+      const prevX = p.x;
+      p.x = damp(p.x, weave, 2, dt);
+      p.vx = (p.x - prevX) / dt;
+      p.steer = damp(p.steer, clamp(p.vx * 0.5, -1, 1), 6, dt);
+      this.scroll += p.speed * dt;
+      return;
+    }
+
+    if (this.phase === 'over') {
+      p.boosting = false;
+      p.braking = true;
+      p.speed = approach(p.speed, 0, PLAYER.wreckDecel * dt);
+      p.vx = damp(p.vx, 0, 6, dt);
+      p.x += p.vx * dt;
+      p.steer = damp(p.steer, 0, 6, dt);
+      this.scroll += p.speed * dt;
+      return;
+    }
+
+    // Nitro: needs a little charge to start, then burns until released or empty.
+    const canBoost = p.boosting ? p.nitro > 0 : p.nitro > NITRO.minToStart;
+    p.boosting = input.nitro && canBoost;
+    p.nitro = p.boosting
+      ? Math.max(0, p.nitro - NITRO.drainPerSec * dt)
+      : Math.min(1, p.nitro + NITRO.regenPerSec * dt);
+    p.braking = input.brake && !p.boosting;
+
+    const target = p.boosting
+      ? PLAYER.nitroSpeed
+      : p.braking
+        ? this.minSpeed()
+        : input.throttle
+          ? PLAYER.throttleSpeed
+          : this.params.cruiseSpeed;
+    if (p.speed < target) {
+      p.speed = approach(p.speed, target, (p.boosting ? PLAYER.nitroAccel : PLAYER.accel) * dt);
+    } else {
+      p.speed = approach(p.speed, target, (p.braking ? PLAYER.brakeDecel : PLAYER.coastDecel) * dt);
+    }
+
+    // Steering: manual input wins; otherwise seek a swiped lane.
+    let axis = clamp(input.steer, -1, 1);
+    if (Math.abs(axis) > 0.01) {
+      this.laneTarget = null;
+    } else if (this.laneTarget !== null) {
+      const dx = LANE_CENTERS[this.laneTarget] - p.x;
+      axis = clamp(dx * PLAYER.laneSeekGain, -1, 1);
+      if (Math.abs(dx) < PLAYER.laneSnapEpsilon) {
+        p.x = LANE_CENTERS[this.laneTarget];
+        axis = 0;
+        p.vx = 0;
+        this.laneTarget = null;
+      }
+    }
+    const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+    const lateralMax = lerp(PLAYER.lateralSpeedLow, PLAYER.lateralSpeedHigh, speedFrac);
+    p.vx = damp(p.vx, axis * lateralMax, PLAYER.lateralResponse, dt);
+    p.x += p.vx * dt;
+    const limit = ROAD_HALF_WIDTH - p.halfWidth - PLAYER.edgeMargin;
+    if (Math.abs(p.x) > limit) {
+      p.x = Math.sign(p.x) * limit;
+      p.vx = 0;
+    }
+    p.steer = damp(p.steer, axis, 10, dt);
+
+    this.stats.distance += p.speed * dt;
+    this.scroll += p.speed * dt;
+    this.stats.topSpeed = Math.max(this.stats.topSpeed, p.speed);
+    this.stats.duration += dt;
+  }
+
+  private resolveContacts() {
+    const p = this.player;
+    const hitHalfWidth = p.halfWidth * PLAYER.hitboxScale;
+    for (const o of this.traffic.pool) {
+      if (!o.active || o.passed) continue;
+      const dz = Math.abs(o.z);
+      const reachZ = p.halfLength + o.halfLength;
+      const dx = Math.abs(o.x - p.x);
+      if (!o.hit && dz < reachZ && dx < hitHalfWidth + o.halfWidth && p.invuln <= 0) {
+        this.hit(o);
+        if (this.phase !== 'playing') return;
+        continue;
+      }
+      // Fully behind the car: decide near miss once.
+      if (o.z > reachZ) {
+        o.passed = true;
+        const gap = dx - (p.halfWidth + o.halfWidth);
+        if (!o.hit && p.invuln <= 0 && gap < SCORING.nearMissGap) this.nearMiss(o);
+      }
+    }
+  }
+
+  private nearMiss(o: Obstacle) {
+    this.combo += 1;
+    this.comboTimer = SCORING.comboWindow;
+    this.multiplier = Math.min(SCORING.maxMultiplier, 1 + this.combo * SCORING.comboStep);
+    const points = Math.round(SCORING.nearMissPoints * this.multiplier);
+    this.stats.score += points;
+    this.stats.nearMisses += 1;
+    this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
+    this.player.nitro = Math.min(1, this.player.nitro + NITRO.nearMissRefill);
+    this.emit({
+      type: 'nearMiss',
+      points,
+      combo: this.combo,
+      multiplier: this.multiplier,
+      side: o.x < this.player.x ? -1 : 1,
+    });
+  }
+
+  private endCombo() {
+    if (this.combo > 0) this.emit({ type: 'comboEnd', combo: this.combo });
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.multiplier = 1;
+  }
+
+  private hit(o: Obstacle) {
+    const p = this.player;
+    o.hit = true;
+    p.lives -= 1;
+    p.invuln = LIVES.invulnSeconds;
+    p.speed = Math.max(this.minSpeed(), p.speed * LIVES.hitSpeedFactor);
+    p.shake = 1;
+    p.flash = 1;
+    p.boosting = false;
+    const away = Math.sign(p.x - o.x) || (this.rng.chance(0.5) ? 1 : -1);
+    p.vx = away * LIVES.knockbackSpeed;
+    this.laneTarget = null;
+    this.endCombo();
+    this.emit({ type: 'hit', livesLeft: p.lives });
+    if (p.lives <= 0) {
+      this.phase = 'over';
+      this.emit({ type: 'gameOver' });
+    }
+  }
+
+  private updateScore(dt: number) {
+    this.stats.score += this.player.speed * dt * SCORING.pointsPerMeter * this.multiplier;
+    if (this.combo > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.endCombo();
+    }
+  }
+}
+
+/** The single game instance shared by the renderer and the UI. */
+export const game = new Game();

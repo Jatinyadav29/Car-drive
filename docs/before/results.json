@@ -1,0 +1,91 @@
+{
+  "loadToPlayableMs": 7296,
+  "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)",
+  "idle": {
+    "fps": 60,
+    "p95FrameMs": 16.7,
+    "maxFrameMs": 16.8,
+    "drawCallsPerFrame": 536,
+    "heapMB": 86.7
+  },
+  "cruise": {
+    "fps": 59.3,
+    "p95FrameMs": 16.8,
+    "maxFrameMs": 50,
+    "drawCallsPerFrame": 546,
+    "heapMB": 89.9
+  },
+  "nitro": {
+    "fps": 46.8,
+    "p95FrameMs": 16.8,
+    "maxFrameMs": 333.3,
+    "drawCallsPerFrame": 604,
+    "heapMB": 78.9
+  },
+  "secondsToGameOverHoldingW": "0.0",
+  "gameOverText": "BODYWORK SPENT\n\nRun over\n\n0.44 km at a best glance of 0 km/h.\n\nRestart\nEnter or R",
+  "audioState": "n/a",
+  "heapAfterRun": 89.3,
+  "headerBytes": 23489896,
+  "console": [
+    "error: Failed to load resource: the server responded with a status of 404 ()",
+    "info: [bentley] nodes Sketchfab_Scene, Sketchfab_model, 697782a8010f436c954d8a17b07ed7ecfbx, Object_2, RootNode, Wheel_FL001, Body, Wheel_BL001, Wheel_FR001, Wheel_BR001, Armature, Object_10, _rootJoint, RO",
+    "info: [bentley] size 2.10 1.81 5.52 wheels Wheel_FL_01, Wheel_FR_02, Wheel_BL_03, Wheel_BR_04",
+    "error: Failed to load resource: the server responded with a status of 404 ()"
+  ],
+  "mobileSpeedBeforeAfterTouch": [
+    "0",
+    "0"
+  ],
+  "mobileOverflow": [
+    {
+      "cls": "panel speed-panel",
+      "x": 22,
+      "y": 22,
+      "w": 168,
+      "h": 168
+    },
+    {
+      "cls": "panel nitro-panel",
+      "x": 208,
+      "y": 22,
+      "w": 160,
+      "h": 88
+    },
+    {
+      "cls": "panel status-panel",
+      "x": 208,
+      "y": 150,
+      "w": 160,
+      "h": 89
+    },
+    {
+      "cls": "hint-wrap",
+      "x": 84,
+      "y": 726,
+      "w": 223,
+      "h": 96
+    },
+    {
+      "cls": "hints",
+      "x": 84,
+      "y": 769,
+      "w": 223,
+      "h": 53
+    },
+    {
+      "cls": "toggles",
+      "x": 22,
+      "y": 721,
+      "w": 257,
+      "h": 45
+    }
+  ],
+  "mobile": {
+    "fps": 60,
+    "p95FrameMs": 16.8,
+    "maxFrameMs": 16.8,
+    "drawCallsPerFrame": 483,
+    "heapMB": 85.8
+  }
+}
