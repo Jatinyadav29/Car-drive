@@ -1,0 +1,95 @@
+# Stack
+
+Versions are the ones **installed** from `package-lock.json` (the ranges in `package.json` are in brackets). Node v22.24.0 was used locally.
+
+## Runtime dependencies
+
+| Package | Version | Why it's here |
+|---|---|---|
+| `react` / `react-dom` | 19.3.1 (`^19.3.1`) | UI shell, screens and HUD structure. `StrictMode` is on. |
+| `three` | 0.187.0 (`^0.187.0`) | WebGL renderer, materials, instancing, GLTFLoader, the meshopt decoder and RoomEnvironment. |
+| `@react-three/fiber` | 9.8.2 (`^9.8.2`) | A declarative scene graph and a `useFrame` loop on top of three.js. |
+| `postprocessing` | 6.39.6 (`^6.39.6`) | Bloom, vignette and a custom radial speed-blur effect in one merged pass. |
+| `zustand` | 5.1.0 (`^5.1.0`) | Small UI store (phase, settings, best record). It can be read outside React with `getState()`. |
+| `@fontsource/rajdhani` | 5.3.1 | Display font (600 and 700), self-hosted so there is no render-blocking Google Fonts request. |
+| `@fontsource/outfit` | 5.3.1 | Body font (400 and 500). |
+
+There is no physics library, no drei and no icon library. All three were dropped to keep the bundle small (see [DECISIONS.md](DECISIONS.md)).
+
+## Dev dependencies
+
+| Package | Version | Why it's here |
+|---|---|---|
+| `vite` | 8.4.2 (`^8.4.0`) | Dev server and production bundler. Splits the lazy `GameCanvas` chunk. |
+| `@vitejs/plugin-react` | 6.3.1 (`^6.3.0`) | React Fast Refresh and the JSX transform. |
+| `typescript` | 7.0.2 (`~7.0.2`) | Type checking (`tsc -b`). `erasableSyntaxOnly`, `verbatimModuleSyntax`, `noUnusedLocals` and `noUnusedParameters` are on. |
+| `vitest` | 5.1.2 (`^5.1.2`) | Unit tests for the engine (`src/engine/game.test.ts`). |
+| `oxlint` | 1.97.0 (`^1.94.0`) | Fast linter with the react, typescript and oxc plugins (`.oxlintrc.json`). |
+| `playwright-core` | 1.66.0 (`^1.66.0`) | Drives a local Chromium-based browser in `scripts/verify.mjs`. No browsers are bundled. |
+| `@gltf-transform/cli` | 4.5.1 (`^4.5.1`) | One-off GLB compression (meshopt plus WebP). |
+| `@gltf-transform/core`, `extensions`, `functions` | 4.5.1 (`^4.5.1`) | `scripts/optimize-cars.mjs`: reading, rewriting and compressing the car GLBs. |
+| `meshoptimizer` | 1.2.0 (`^1.2.0`) | Normal-aware mesh simplification (`simplifyWithAttributes`) in the car pipeline. |
+| `draco3dgltf` | 1.5.9 (`^1.5.9`) | Draco encoder for the car pipeline. |
+| `sharp` | 0.35.6 (`^0.35.6`) | WebP texture encoding in the car pipeline. |
+| `@types/react`, `@types/react-dom`, `@types/three`, `@types/node` | 19.3.x / 0.187 / 26.x | Typings. |
+
+**Planned additions:** `lil-gui` (dev-only debug panel, task 1.4). Add new libraries here with their version and the reason, in the same commit that adds them.
+
+## Scripts
+
+| Script | Command | Notes |
+|---|---|---|
+| `dev` | `vite` | http://localhost:5173. Add `?debug` to expose `window.__game`. |
+| `build` | `tsc -b && vite build` | Typecheck, then build to `dist/`. |
+| `preview` | `vite preview` | Serves `dist/` on :4173 (the target for `verify`). |
+| `test` | `vitest run` | 12 engine tests. |
+| `lint` | `oxlint src` | |
+| `typecheck` | `tsc -b` | |
+| `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 28 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
+
+## Build output (current)
+
+| Chunk | Raw | Gzip |
+|---|---|---|
+| `index-*.js` (React, UI, engine, store) | 262 KB | 83 KB |
+| `GameCanvas-*.js` (three, R3F, postprocessing, scene) | 1,091 KB | 290 KB |
+| CSS | 12.8 KB | 3.7 KB |
+| Fonts (woff2 and woff, 4 faces) | ~110 KB | – |
+| `models/blue-train-v2.glb` | 2.0 MB | – |
+
+`vite.config.ts` raises `chunkSizeWarningLimit` to 1200 KB so the lazy 3D chunk doesn't warn.
+
+## TypeScript config
+
+- `tsconfig.json` holds the references to `tsconfig.app.json` (`src/`, ES2023 + DOM, bundler resolution, `noEmit`) and `tsconfig.node.json` (`vite.config.ts`).
+- TS 7 enables `strict` by default.
+
+## Deploy (Vercel)
+
+`vercel.json`:
+- `framework: vite`, `buildCommand: npm run build`, `outputDirectory: dist`.
+- `Cache-Control: public, max-age=31536000, immutable` on `/assets/*` (hashed) and `/models/*`. The model file name is versioned (`blue-train-v2.glb`), so **any model change must use a new file name** and update `ASSETS.carModel` in config.
+
+To deploy, import the repo in Vercel, or run `npx vercel --prod`. The previous live build (before this rewrite) is at https://bentley-endless-drive.vercel.app/.
+
+## Environment variables
+
+**None.** The game is fully client-side: no backend, API keys, analytics or env vars. Runtime flags are query parameters:
+
+| Flag | Effect |
+|---|---|
+| `?debug` | Exposes `window.__game` (used by `verify.mjs`). |
+
+If env vars are added later (for example `VITE_*` for a leaderboard), list them here and in `.env.example`.
+
+## Assets
+
+- **Car model:** "Vehicle 'Blue Train' Bentley" by Anton Sereda (Sketchfab). It was compressed from 28.9 MB to 2.0 MB with:
+  ```bash
+  npx gltf-transform optimize source.glb public/models/blue-train-v3.glb \
+    --compress meshopt --texture-compress webp --texture-size 1024 \
+    --join false --flatten false --instance false --simplify false --palette false
+  ```
+  After compressing, bump `ASSETS.carModel` and `ASSETS.carModelBytes`. The flags keep the wheel bones intact, because `Car.tsx` finds them by name.
+- **Selectable cars:** six Sketchfab models (credits and licences in `CREDITS.md`). Put the raw GLB in `public/models/cars/source/` (gitignored), add its real length to `CARS` in `scripts/optimize-cars.mjs`, run `npm run cars:optimize [name]`, check it in `/garage-preview.html` (`npm run dev`), then copy the numbers from `optimized/manifest.json` into `src/config/cars.ts`. If the car faces backwards in the preview, flip its `frontSign`.
+- Everything else (road, traffic, lamps, trees, sky, textures, audio) is generated in code.

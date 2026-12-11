@@ -1,0 +1,107 @@
+# Gameplay
+
+This is the current behaviour (v2.0.0). Numbers come from `src/config.ts`. See [CONFIG.md](CONFIG.md) for the ranges.
+
+## Goal
+
+Drive an endless three-lane night highway. Score points for distance and for near misses, and survive three hits.
+
+## Controls
+
+| Action | Keyboard | Touch |
+|---|---|---|
+| Steer (analog-ish) | ← → / A D | – |
+| Hop one lane | Q / E | Swipe left/right (one long drag can hop several lanes), or tap the left/right half of the screen |
+| Throttle | ↑ / W | – (the car always cruises) |
+| Brake | ↓ / S | Hold **Brake** |
+| Nitro | Space / Left Shift / Right Shift | Hold **Nitro** |
+| Pause / resume | Esc / P | ⏸ button |
+| Mute | M | 🔊 button |
+| Camera (chase ↔ hood) | C | Settings |
+| Start / confirm | Enter | **Drive** button |
+| Restart | R (from pause or game over) | **Restart** (pause) / **Drive again** (game over) |
+
+Steering cancels any swipe lane target. Keys are cleared when the window loses focus, when the tab is hidden, and when you leave `playing`.
+
+## Modes
+
+There is one mode today: **Endless**. *(Planned: Time Attack and Two-Way in 6.3, ghost run in 6.4.)*
+
+The start screen shows **attract mode**: the car weaves at 70 km/h with an orbiting camera and no traffic.
+
+## Difficulty
+
+There are no presets yet *(planned, 5.1)*. A single ramp eases from 0 to 1 over the first **7 km** (smoothstep):
+
+| | Start (0 km) | End (7 km+) |
+|---|---|---|
+| Gap between rows | 72 m | 30 m |
+| Chance a row blocks 2 lanes | 12% | 60% |
+| Traffic speed | 60 km/h | 95 km/h |
+| Your cruise speed | 95 km/h | 165 km/h |
+| Lane-change chance (once unlocked) | 0% | 40% |
+
+Features unlock along the ramp:
+- **Trucks** at 0.12 (about 2.1 km).
+- **Work zones** (cones and barriers) at 0.2 (about 2.6 km).
+- **Lane-changing cars** at 0.3 (about 3.2 km). They signal for 0.9 s, then move over 1.3 s.
+
+The first obstacle is 140 m ahead. Every row leaves at least one lane open, and the spawner guarantees no wall of traffic can form (see [ARCHITECTURE.md](ARCHITECTURE.md#spawning)).
+
+## Speed
+
+| Input | Target speed |
+|---|---|
+| Nothing | Cruise (95 → 165 km/h with difficulty) |
+| Throttle | 205 km/h |
+| Nitro | 265 km/h |
+| Brake | 1.25 × traffic speed (always faster than traffic) |
+
+**Nitro:** the tank starts full. It needs 8% to start a boost, drains 32%/s and regenerates 4.5%/s. Each near miss adds 10% and each close pass adds 5%.
+
+## Scoring
+
+- **Distance:** 1 point per metre × the current multiplier.
+- **Near miss:** you pass an obstacle with **less than 0.95 m** of gap between the bodies. It is worth 150 × multiplier.
+- **Close pass:** a gap of **less than 2.4 m** (for example, overtaking in the next lane) while you are going **150 km/h or faster**. It is worth 150 × 0.4 = 60 × multiplier.
+- Passes don't count if you hit that obstacle or are invulnerable.
+
+## Combo
+
+- Every near miss or close pass adds +1 to the combo.
+- **Multiplier** = 1 + 0.25 × combo, capped at **×5** (from 16 in a row).
+- The combo ends after **4 s** without a pass, or immediately when you get hit. The multiplier then resets to ×1.
+- The HUD shows the multiplier and a bar for the time left. Each pass pops up its points, and a rising blip plays with every link.
+
+## Lives and damage
+
+You have **3 lives**. A hit (axis-aligned box overlap, with the player's hitbox at 86% of the car's width):
+- costs 1 life,
+- cuts speed to 55% (but never below brake speed),
+- knocks the car sideways at 7 m/s away from the obstacle,
+- ends the combo,
+- gives 1.6 s of invulnerability,
+- shakes the camera and flashes the screen.
+
+At 0 lives the run ends, and the car coasts to a stop. *(Planned: a damage bar replaces the three lives in 6.2.)*
+
+## End of run
+
+The **Run over** screen shows score, distance, top speed, near misses, best combo and whether you set a new best.
+
+The best record (best of each of score, distance, top speed and combo) is saved in `localStorage` (`bnr.best.v2`) and shown on the start screen. *(Planned: a separate best per difficulty in 5.3.)*
+
+## Pause
+
+Pause freezes the simulation and the audio. It happens automatically when the tab is hidden. The pause menu offers Resume, Restart and Menu.
+
+## Settings
+
+The settings are saved in `bnr.settings.v2`:
+
+| Setting | Options | Default |
+|---|---|---|
+| Quality | Auto, Low, Medium, High | Auto |
+| Camera | Chase, Hood | Chase |
+| Motion (reduced motion) | Full, Reduced (turns off camera shake, the speed and nitro FOV kick, and the radial blur; streaks, HUD speed lines and the hit flash stay on, see KNOWN_ISSUES) | Follows `prefers-reduced-motion` |
+| Sound | On, Muted | On |
