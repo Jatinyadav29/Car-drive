@@ -123,8 +123,17 @@ export class AudioEngine {
     const hz = AUDIO.engineBaseHz + kmh * AUDIO.engineHzPerKmh + (p.boosting ? AUDIO.engineNitroHz : 0);
     this.engineOsc.frequency.setTargetAtTime(hz, t, tau);
     this.engineSub.frequency.setTargetAtTime(hz / 2, t, tau);
-    this.engineFilter.frequency.setTargetAtTime(300 + kmh * 6 + (p.boosting ? 900 : 0), t, tau);
-    const engineLevel = g.phase === 'menu' ? 0.08 : g.phase === 'over' ? 0.05 : 0.16 + (p.boosting ? 0.06 : 0);
+    this.engineFilter.frequency.setTargetAtTime(
+      AUDIO.engineFilterBaseHz + kmh * AUDIO.engineFilterHzPerKmh + (p.boosting ? AUDIO.engineFilterNitroHz : 0),
+      t,
+      tau,
+    );
+    const engineLevel =
+      g.phase === 'menu'
+        ? AUDIO.engineMenu
+        : g.phase === 'over'
+          ? AUDIO.engineWrecked
+          : AUDIO.engineDriving + (p.boosting ? AUDIO.engineNitroExtra : 0);
     this.engineGain.gain.setTargetAtTime(playing || g.phase === 'over' ? engineLevel : 0, t, tau);
 
     const speedFrac = Math.min(1, p.speed / PLAYER.nitroSpeed);
@@ -155,7 +164,7 @@ export class AudioEngine {
   }
 
   click() {
-    this.blip(880, 0.05, 'triangle', 0.06);
+    this.blip(880, 0.05, 'triangle', AUDIO.uiClickGain);
   }
 
   private blip(hz: number, seconds: number, type: OscillatorType, gain: number, endHz = hz * 1.5) {

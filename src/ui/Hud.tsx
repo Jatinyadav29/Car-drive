@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createRef, useEffect, useState } from 'react';
 import { LIVES, PLAYER, SCORING } from '../config';
 import { game } from '../engine/game';
 import { clamp } from '../engine/math';
@@ -18,21 +18,23 @@ export function Hud() {
   const update = useGameStore((s) => s.updateSettings);
   const pause = useGameStore((s) => s.pause);
 
-  const refs = {
-    score: useRef<HTMLSpanElement>(null),
-    mult: useRef<HTMLDivElement>(null),
-    multValue: useRef<HTMLSpanElement>(null),
-    comboBar: useRef<HTMLElement>(null),
-    speed: useRef<HTMLSpanElement>(null),
-    arc: useRef<SVGPathElement>(null),
-    dist: useRef<HTMLSpanElement>(null),
-    nitro: useRef<HTMLElement>(null),
-    nitroWrap: useRef<HTMLDivElement>(null),
-    lives: useRef<HTMLDivElement>(null),
-    flash: useRef<HTMLDivElement>(null),
-    popups: useRef<HTMLDivElement>(null),
-    speedlines: useRef<HTMLDivElement>(null),
-  };
+  // Created once so the frame loop below can depend on a stable object.
+  const [refs] = useState(() => ({
+    score: createRef<HTMLSpanElement>(),
+    mult: createRef<HTMLDivElement>(),
+    multValue: createRef<HTMLSpanElement>(),
+    comboBar: createRef<HTMLElement>(),
+    speed: createRef<HTMLSpanElement>(),
+    arc: createRef<SVGPathElement>(),
+    dist: createRef<HTMLSpanElement>(),
+    nitro: createRef<HTMLElement>(),
+    nitroWrap: createRef<HTMLDivElement>(),
+    lives: createRef<HTMLDivElement>(),
+    flash: createRef<HTMLDivElement>(),
+    popups: createRef<HTMLDivElement>(),
+    speedlines: createRef<HTMLDivElement>(),
+  }));
+
 
   useEffect(() => {
     let raf = 0;
@@ -100,8 +102,7 @@ export function Hud() {
       cancelAnimationFrame(raf);
       off();
     };
-    // Refs are stable for the component's lifetime.
-  }, []);
+  }, [refs]);
 
   return (
     <div className="hud">

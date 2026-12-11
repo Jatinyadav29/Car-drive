@@ -64,6 +64,7 @@ export const NITRO = {
   drainPerSec: 0.32,
   regenPerSec: 0.045,
   nearMissRefill: 0.1,
+  closePassRefill: 0.05,
   /** Minimum charge to start boosting (avoids flicker at empty). */
   minToStart: 0.08,
 } as const;
@@ -172,6 +173,7 @@ export const CAMERA = {
   fovResponse: 4,
   /** Portrait screens keep at least this horizontal FOV. */
   minHorizontalFov: 62,
+  maxFov: 100,
   chase: { height: 2.7, distance: 7.2, lookAhead: 10, lookHeight: 0.8, follow: 4.5, xFollow: 0.75 },
   hood: { height: 1.2, distance: -0.9, lookAhead: 18, lookHeight: 0.95, follow: 12, xFollow: 1 },
   /** Push the camera back/up on narrow screens. */
@@ -193,6 +195,13 @@ export const EFFECTS = {
   blurMax: 0.55,
   streakCount: 70,
   streakStart: 0.45,
+  /** Streaks travel faster than the road to exaggerate speed. */
+  streakSpeedFactor: 1.8,
+  streakLengthPerSpeed: 0.12,
+  streakNearZ: 12,
+  streakFarZ: -140,
+  /** Speed blur strength multiplier while boosting. */
+  blurNitroBoost: 1.6,
   vignetteDarkness: 0.62,
 } as const;
 
@@ -247,6 +256,15 @@ export const AUDIO = {
   windGainMax: 0.22,
   ambientGain: 0.07,
   fadeSeconds: 0.06,
+  /** Engine loudness by state. */
+  engineMenu: 0.08,
+  engineDriving: 0.16,
+  engineNitroExtra: 0.06,
+  engineWrecked: 0.05,
+  engineFilterBaseHz: 300,
+  engineFilterHzPerKmh: 6,
+  engineFilterNitroHz: 900,
+  uiClickGain: 0.06,
 } as const;
 
 export const STORAGE_KEYS = {
@@ -301,6 +319,13 @@ export const SCENERY = {
   postHeight: 0.7,
   /** Width of the light pool decal under each street lamp. */
   lampPoolSize: 13,
+  lampGlowSize: 3.2,
+  /** Distance of the lamp poles outside the road edge. */
+  lampPoleOffset: 1.4,
+  /** The single real point light that follows the nearest lamp. */
+  lampLightIntensity: 140,
+  lampLightDistance: 22,
+  moonSize: 14,
   lampPoolOpacity: 0.55,
   lampArm: 2.2,
   skylineRadius: 300,

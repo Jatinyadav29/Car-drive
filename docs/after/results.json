@@ -1,0 +1,262 @@
+{
+  "checks": {
+    "loads and enables Drive": {
+      "ok": true,
+      "detail": "1635 ms"
+    },
+    "Enter starts a run": {
+      "ok": true,
+      "detail": ""
+    },
+    "throttle raises speed above cruise": {
+      "ok": true,
+      "detail": "205 km/h"
+    },
+    "Q/E hops one lane": {
+      "ok": true,
+      "detail": "0 → 1"
+    },
+    "Space boosts with nitro": {
+      "ok": true,
+      "detail": "265 km/h"
+    },
+    "no long frame on first nitro (shader warm-up)": {
+      "ok": true,
+      "detail": "max 16.8 ms"
+    },
+    "near misses register and build a combo": {
+      "ok": true,
+      "detail": "14 near misses, score 6606"
+    },
+    "Esc pauses: simulation frozen and menu shown": {
+      "ok": true,
+      "detail": ""
+    },
+    "Esc resumes": {
+      "ok": true,
+      "detail": ""
+    },
+    "hiding the tab auto-pauses": {
+      "ok": true,
+      "detail": ""
+    },
+    "M toggles mute and persists it": {
+      "ok": true,
+      "detail": ""
+    },
+    "canvas follows window resize": {
+      "ok": true,
+      "detail": "700×900"
+    },
+    "three hits end the run with a results screen": {
+      "ok": true,
+      "detail": "BODYWORK SPENT | RUN OVER | 7,114 | NEW BEST | DISTANCE | 2.13 km | TOP SPEED | 265 km/h | NEAR MISSES | 14 | BEST COMBO | 13 | DRIVE AGAIN "
+    },
+    "game over shows the real top speed (old bug: always 0)": {
+      "ok": true,
+      "detail": "265 km/h"
+    },
+    "high score saved to localStorage": {
+      "ok": true,
+      "detail": "{\"score\":7114,\"distance\":2134.1480265704245,\"topSpeed\":73.61111111111111,\"bestCombo\":13}"
+    },
+    "R restarts from game over": {
+      "ok": true,
+      "detail": ""
+    },
+    "best score shown after reload": {
+      "ok": true,
+      "detail": "Best 7,114 · 2.13 km · 265 km/h"
+    },
+    "no heap growth across 5 runs": {
+      "ok": true,
+      "detail": "32.0 → 29.4 MB"
+    },
+    "no console errors (desktop)": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: tap Drive starts": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: touch controls shown": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: swipe right changes lane": {
+      "ok": true,
+      "detail": "1 → 2"
+    },
+    "mobile: tap left side changes lane": {
+      "ok": true,
+      "detail": "2 → 1"
+    },
+    "mobile: holding Nitro boosts (and is not read as a lane tap)": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: holding Brake brakes": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: HUD and touch buttons do not overlap": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile landscape: HUD and touch buttons do not overlap": {
+      "ok": true,
+      "detail": ""
+    },
+    "no page errors (mobile)": {
+      "ok": true,
+      "detail": ""
+    }
+  },
+  "perf": {
+    "loadToPlayableMs": 1635,
+    "menu": {
+      "fps": 60,
+      "p95FrameMs": 16.7,
+      "maxFrameMs": 16.8,
+      "drawCalls": 53,
+      "heapMB": 18.8
+    },
+    "nitro": {
+      "fps": 60,
+      "p95FrameMs": 16.7,
+      "maxFrameMs": 16.8,
+      "drawCalls": 55,
+      "heapMB": 20.1
+    },
+    "cruise": {
+      "fps": 60,
+      "p95FrameMs": 16.8,
+      "maxFrameMs": 16.8,
+      "drawCalls": 67,
+      "heapMB": 20.4
+    },
+    "heapAcrossRestartsMB": [
+      32,
+      29.4
+    ],
+    "tier_high": {
+      "fps": 60,
+      "p95FrameMs": 16.8,
+      "maxFrameMs": 16.8,
+      "drawCalls": 66,
+      "heapMB": 21.9
+    },
+    "tier_high_long": [
+      {
+        "ms": 83,
+        "at": 120,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      },
+      {
+        "ms": 100,
+        "at": 637,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      },
+      {
+        "ms": 133,
+        "at": 987,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      }
+    ],
+    "tier_medium": {
+      "fps": 60,
+      "p95FrameMs": 16.8,
+      "maxFrameMs": 16.8,
+      "drawCalls": 59,
+      "heapMB": 18.3
+    },
+    "tier_medium_long": [
+      {
+        "ms": 117,
+        "at": 547,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      },
+      {
+        "ms": 167,
+        "at": 931,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      }
+    ],
+    "tier_low": {
+      "fps": 60,
+      "p95FrameMs": 16.8,
+      "maxFrameMs": 16.8,
+      "drawCalls": 48,
+      "heapMB": 19.1
+    },
+    "tier_low_long": [
+      {
+        "ms": 100,
+        "at": 526,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      },
+      {
+        "ms": 100,
+        "at": 859,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      }
+    ],
+    "mobile": {
+      "fps": 60,
+      "p95FrameMs": 16.7,
+      "maxFrameMs": 16.8,
+      "drawCalls": 56,
+      "heapMB": 22.2
+    }
+  },
+  "desktopErrors": [],
+  "longFrames": [
+    {
+      "ms": 117,
+      "at": 637,
+      "phase": "menu",
+      "boost": false,
+      "speed": 70,
+      "kinds": "",
+      "level": 0
+    },
+    {
+      "ms": 150,
+      "at": 1020,
+      "phase": "menu",
+      "boost": false,
+      "speed": 70,
+      "kinds": "",
+      "level": 0
+    }
+  ]
+}

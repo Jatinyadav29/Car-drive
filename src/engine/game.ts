@@ -274,7 +274,7 @@ export class Game {
     this.stats.score += points;
     this.stats.nearMisses += 1;
     this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
-    this.player.nitro = Math.min(1, this.player.nitro + NITRO.nearMissRefill * (close ? 0.5 : 1));
+    this.player.nitro = Math.min(1, this.player.nitro + (close ? NITRO.closePassRefill : NITRO.nearMissRefill));
     this.emit({
       type: 'nearMiss',
       close,

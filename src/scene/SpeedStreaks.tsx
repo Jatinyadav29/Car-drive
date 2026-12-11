@@ -5,10 +5,8 @@ import { EFFECTS, PLAYER } from '../config';
 import { game } from '../engine/game';
 import { clamp, createRng, smoothstep } from '../engine/math';
 
-const NEAR_Z = 12;
-const FAR_Z = -140;
-const STREAK_SPEED_FACTOR = 1.8;
-const STREAK_LENGTH_PER_MS = 0.12;
+const NEAR_Z = EFFECTS.streakNearZ;
+const FAR_Z = EFFECTS.streakFarZ;
 const tmp = new THREE.Object3D();
 
 /** Light streaks rushing past the camera at speed: one instanced draw call. */
@@ -33,9 +31,9 @@ export function SpeedStreaks({ count = EFFECTS.streakCount }: { count?: number }
     if (!m) return;
     // Stays rendered at zero opacity so its shader compiles during warm-up.
     if (visibility <= 0.01) return;
-    const length = 0.5 + p.speed * STREAK_LENGTH_PER_MS * (p.boosting ? 1.6 : 1);
+    const length = 0.5 + p.speed * EFFECTS.streakLengthPerSpeed * (p.boosting ? EFFECTS.blurNitroBoost : 1);
     streaks.forEach((s, i) => {
-      s.z += p.speed * STREAK_SPEED_FACTOR * dt;
+      s.z += p.speed * EFFECTS.streakSpeedFactor * dt;
       if (s.z > NEAR_Z) s.z -= NEAR_Z - FAR_Z;
       tmp.position.set(s.x + p.x * 0.5, s.y, s.z);
       tmp.scale.set(1, 1, length);

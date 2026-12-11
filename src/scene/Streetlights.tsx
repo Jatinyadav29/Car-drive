@@ -9,10 +9,7 @@ import { createRadialTexture } from './textures';
 
 const LAMP_COUNT = Math.ceil(WORLD_SPAN / WORLD.lampSpacing / 2) * 2; // even, so sides alternate cleanly
 const LAMP_SPAN = LAMP_COUNT * WORLD.lampSpacing;
-const POLE_X = ROAD_HALF_WIDTH + 1.4;
-const GLOW_SIZE = 3.2;
-const POOL_LIGHT_INTENSITY = 140;
-const POOL_LIGHT_DISTANCE = 22;
+const POLE_X = ROAD_HALF_WIDTH + SCENERY.lampPoleOffset;
 
 const tmp = new THREE.Object3D();
 
@@ -81,7 +78,7 @@ export function Streetlights() {
     if (light.current) {
       light.current.position.set(nearestX, WORLD.lampHeight - 0.4, nearest);
       // Fade out near the midpoint between lamps so the hop is invisible.
-      light.current.intensity = POOL_LIGHT_INTENSITY * smoothstep(1 - Math.abs(nearest) / (WORLD.lampSpacing / 2));
+      light.current.intensity = SCENERY.lampLightIntensity * smoothstep(1 - Math.abs(nearest) / (WORLD.lampSpacing / 2));
     }
   });
 
@@ -100,7 +97,7 @@ export function Streetlights() {
         <meshBasicMaterial color={new THREE.Color(WORLD.lampColor).multiplyScalar(4)} toneMapped={false} />
       </instancedMesh>
       <instancedMesh ref={glows} args={[undefined, undefined, LAMP_COUNT]} frustumCulled={false}>
-        <planeGeometry args={[GLOW_SIZE, GLOW_SIZE]} />
+        <planeGeometry args={[SCENERY.lampGlowSize, SCENERY.lampGlowSize]} />
         <meshBasicMaterial map={glowTex} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} fog={false} />
       </instancedMesh>
       <instancedMesh ref={pools} args={[undefined, undefined, LAMP_COUNT]} frustumCulled={false}>
@@ -113,7 +110,7 @@ export function Streetlights() {
           blending={THREE.AdditiveBlending}
         />
       </instancedMesh>
-      <pointLight ref={light} color={WORLD.lampColor} distance={POOL_LIGHT_DISTANCE} decay={2} />
+      <pointLight ref={light} color={WORLD.lampColor} distance={SCENERY.lampLightDistance} decay={2} />
     </group>
   );
 }

@@ -7,7 +7,6 @@ import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
 
 const RAD = Math.PI / 180;
-const MAX_FOV = 100;
 const desired = new THREE.Vector3();
 const look = new THREE.Vector3();
 
@@ -61,7 +60,7 @@ export function CameraRig() {
 
     const speedFov = settings.reducedMotion ? 0 : CAMERA.fovSpeedBonus * speedFrac * speedFrac;
     const nitroFov = p.boosting && !settings.reducedMotion ? CAMERA.fovNitroBonus : 0;
-    const target = Math.min(MAX_FOV, Math.max(CAMERA.fovBase + speedFov + nitroFov, minVerticalFov(aspect)));
+    const target = Math.min(CAMERA.maxFov, Math.max(CAMERA.fovBase + speedFov + nitroFov, minVerticalFov(aspect)));
     cam.fov = damp(cam.fov, target, CAMERA.fovResponse, dt);
     cam.updateProjectionMatrix();
   });

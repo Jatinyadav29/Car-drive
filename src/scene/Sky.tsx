@@ -8,7 +8,6 @@ import { createMoonTexture, createSkylineTexture } from './textures';
 const SKY_RADIUS = 450;
 const MOON_DIRECTION = new THREE.Vector3(-0.45, 0.32, -1).normalize();
 const MOON_DISTANCE = 400;
-const MOON_SIZE = 14;
 
 const vertexShader = /* glsl */ `
   varying vec3 vDir;
@@ -82,7 +81,7 @@ export function Sky() {
       <mesh material={material} frustumCulled={false} renderOrder={-10}>
         <sphereGeometry args={[SKY_RADIUS, 32, 16]} />
       </mesh>
-      <sprite position={moonPos} scale={[MOON_SIZE, MOON_SIZE, 1]} renderOrder={-9}>
+      <sprite position={moonPos} scale={[SCENERY.moonSize, SCENERY.moonSize, 1]} renderOrder={-9}>
         <spriteMaterial map={moonTex} color={WORLD.moonColor} transparent depthWrite={false} fog={false} toneMapped={false} />
       </sprite>
       <mesh position={[0, SCENERY.skylineHeight / 2 - 4, 0]} renderOrder={-8}>

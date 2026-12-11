@@ -334,6 +334,16 @@ kbd {
   flex: 1 1 auto;
 }
 
+.button-row .primary {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #1a1206;
+}
+
+.button-row .primary:hover {
+  background: #ffc47a;
+}
+
 .game-over {
   animation: fade-in 0.4s ease-out 0.7s both;
 }
@@ -833,8 +843,16 @@ kbd {
     display: none;
   }
 
+  /* Landscape phones: hold buttons sit mid-height under the thumbs. */
   .touch-controls {
-    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 110px);
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  }
+
+  .swipe-hint {
+    display: none;
   }
 
   .modal-card {

@@ -13,17 +13,20 @@ const tmp = new THREE.Object3D();
 /** Road surface, verges, guard rails and posts. Five draw calls in total. */
 export function Road() {
   const gl = useThree((s) => s.gl);
-  const roadTex = useMemo(() => createRoadTexture(gl.capabilities.getMaxAnisotropy()), [gl]);
-  const groundTex = useMemo(() => createGroundTexture(), []);
+  const roadTex = useMemo(() => {
+    const t = createRoadTexture(gl.capabilities.getMaxAnisotropy());
+    t.repeat.set(1, WORLD_SPAN / ROAD_TEXTURE.tileLength);
+    return t;
+  }, [gl]);
+  const groundTex = useMemo(() => {
+    const t = createGroundTexture();
+    t.repeat.set(GROUND_WIDTH / GROUND_TILE, WORLD_SPAN / GROUND_TILE);
+    return t;
+  }, []);
   const posts = useRef<THREE.InstancedMesh>(null);
   const postCount = Math.ceil(WORLD_SPAN / WORLD.postSpacing);
   const postSpan = postCount * WORLD.postSpacing;
   const railX = ROAD_HALF_WIDTH + SCENERY.railOffset;
-
-  useMemo(() => {
-    roadTex.repeat.set(1, WORLD_SPAN / ROAD_TEXTURE.tileLength);
-    groundTex.repeat.set(GROUND_WIDTH / GROUND_TILE, WORLD_SPAN / GROUND_TILE);
-  }, [roadTex, groundTex]);
 
   useEffect(
     () => () => {
