@@ -1,6 +1,6 @@
 # Known issues
 
-**State:** v2.0.0 plus M1 tasks 1.1–1.4. Tests (27/27), lint, typecheck and build pass, and the last two `npm run verify` runs passed 37/37 checks.
+**State:** v2.0.0 plus M1 (tasks 1.1–1.5). Tests (27/27), lint, typecheck and build pass, and the last `npm run verify` run passed 37/37 checks.
 The issues from the original live build are listed in [REVERSE_ENGINEERING.md](../REVERSE_ENGINEERING.md) §4, and most were fixed in v2.0 (see [CHANGELOG.md](CHANGELOG.md)).
 
 **Severity:**
@@ -32,8 +32,7 @@ None known.
 | M3 | Determinism | The simulation uses a variable `dt`, so a run can't be reproduced from a seed and inputs. This blocks ghost runs and replays. | ADR-007 | before 6.4 |
 | M4 | Architecture | The spawner's fairness maths hard-codes `PLAYER.nitroSpeed` and `lateralSpeedHigh`. Per-car stats, gears, upgrades and two-way traffic would break the "always a free lane" guarantee. | `traffic.ts` `spawnRow` | 2.x / 3.1 (ADR-008) |
 | M6 | Content | There is only one player car and low-poly box traffic. | – | M3 |
-| M7 | Testing | No tests cover the UI components, input gestures or audio (the store's phase actions are covered since 1.3). `verify.mjs` needs a manually started preview server and a local Chrome, and there is no CI. | – | 1.5 / 7.2 |
-| M9 | Testing | Possible flake: one `verify` run during task 1.4 failed 3 checks. Nitro reached only 194 km/h, and in the dev-tools section the run was found paused, so the live edit couldn't show. Two full reruns passed 37/37, and the cause wasn't found. A focus or visibility change in headless Chromium under load is a candidate. | `verify.mjs` | 1.5 / 7.2 |
+| M7 | Testing | No tests cover the UI components, input gestures or audio (the store's phase actions are covered since 1.3). CI runs lint, the unit tests and the build, but not the browser checks (`verify.mjs`): GitHub runners have no GPU. | `ci.yml` | 7.1 / 7.2 |
 | M8 | Content | The six optimised cars aren't drivable yet. `Car.tsx` loads only the meshopt Bentley (no DRACOLoader), finds wheels by bone name, and turns the model to face −Z. The new cars face +Z and use `wheel_*` nodes. A few small caliper parts may spin with the wheels, and the Audi's source wheels sit slightly asymmetrically. | `Car.tsx`, `config/cars.ts` | 3.2 |
 
 ## Low

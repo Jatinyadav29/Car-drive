@@ -114,7 +114,8 @@ npm run build        # typecheck + production build to dist/
 npm run preview      # serve dist/ on :4173
 
 # end-to-end verification (needs a Chromium-based browser)
-CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm run verify
+npm run verify       # builds, serves dist/ itself, finds Chrome/Chromium/Brave/Edge
+                     # (or set CHROME_PATH); exits 1 on any failed check
 ```
 
 ### Deploying

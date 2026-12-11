@@ -42,11 +42,11 @@ Add new libraries here with their version and the reason, in the same commit tha
 |---|---|---|
 | `dev` | `vite` | http://localhost:5173. Opens with the dev tools (config panel + FPS meter); `?gui=0` hides them. Add `?debug` to expose `window.__game` and `window.__store`. |
 | `build` | `tsc -b && vite build` | Typecheck, then build to `dist/`. |
-| `preview` | `vite preview` | Serves `dist/` on :4173 (the target for `verify`). |
+| `preview` | `vite preview` | Serves `dist/` on :4173. |
 | `test` | `vitest run` | 27 tests (12 engine, 5 wiring, 5 phase transitions and store actions, 5 module boundaries). |
 | `lint` | `oxlint src` | |
 | `typecheck` | `tsc -b` | |
-| `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 37 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
+| `verify` | `npm run build && node scripts/verify.mjs [outDir] [baseUrl]` | Builds, serves `dist/` with `vite preview` on a free port (from 4173), runs 37 end-to-end checks plus perf sampling, and writes screenshots and `results.json` to `outDir` (default `docs/after/`). With a `baseUrl` it tests that server instead. The browser is `CHROME_PATH`, or the first one found of Chrome, Chromium, Brave, Edge (macOS, Linux, Windows paths) or Playwright's own Chromium. Exits 1 if any check fails. `results.json` also has `diagnostics`: phase, visibility and blur events per run. |
 
 ## Build output (current)
 
@@ -65,6 +65,12 @@ Add new libraries here with their version and the reason, in the same commit tha
 
 - `tsconfig.json` holds the references to `tsconfig.app.json` (`src/`, ES2023 + DOM, bundler resolution, `noEmit`) and `tsconfig.node.json` (`vite.config.ts`).
 - TS 7 enables `strict` by default.
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push and pull request: `npm ci`, then lint, unit tests, and typecheck plus build (`npm run build`), on Ubuntu with Node 22. A newer push to the same ref cancels the older run.
+
+`npm run verify` is **not** in CI yet. GitHub's runners have no GPU, so WebGL falls back to SwiftShader, and the FPS and long-frame checks would fail for reasons that have nothing to do with the code. Run it locally before merging.
 
 ## Deploy (Vercel)
 

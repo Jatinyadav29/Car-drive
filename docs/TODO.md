@@ -30,7 +30,11 @@
   - [x] *(new)* Run cheats (endless lives, refill nitro, full lives, skip 1 km), "copy changed values" and reset
   - [x] *(new)* Game keys are ignored while typing in a text field (`input.ts`)
   - [x] *(new)* 5 dev-tools checks in `verify.mjs`
-- [ ] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.
+- [x] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.
+  - [x] `npm run verify` builds, serves `dist/` with `vite preview` on a free port, finds a Chromium-based browser, and exits 1 on any failed check
+  - [x] `.github/workflows/ci.yml`: lint, unit tests, typecheck and build on every push and pull request
+  - [x] *(new)* Find and fix the `verify` flake (KNOWN_ISSUES M9): a focus race in the dev-tools check, plus a nitro check that was too tight
+  - [ ] *(new)* Run `verify` in CI. This needs a GPU-backed runner, or perf thresholds relaxed for SwiftShader (7.1 / 7.2)
 
 ## M2 Gear physics and handling
 - [ ] *(new)* **2.0** Make spawner fairness use `CarCapabilities` instead of `PLAYER` constants (ADR-008), plus tests

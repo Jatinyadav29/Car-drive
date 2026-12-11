@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1 tasks 1.1–1.4). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -77,7 +77,8 @@ src/
     hooks.ts            useMediaQuery/useIsTouch
     format.ts           score, km and km/h formatters
     icons.tsx           inline SVG icons
-scripts/verify.mjs      Playwright end-to-end check (37 checks + perf sampling)
+scripts/verify.mjs      Playwright end-to-end check (37 checks + perf sampling); starts its own preview server
+.github/workflows/ci.yml  lint, unit tests, typecheck + build on every push and PR
 docs/                   these docs; before/ and after/ screenshots and measurements
 ```
 

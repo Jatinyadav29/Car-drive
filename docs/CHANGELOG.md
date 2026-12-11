@@ -4,6 +4,15 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M1 task 1.5: self-contained verify, and CI
+- `npm run verify` builds, and `scripts/verify.mjs` serves `dist/` itself with Vite's `preview()` API on a free port, then stops it in a `finally` block. A `baseUrl` argument still tests an external server.
+  **Why:** it used to need `npm run preview` in another terminal, and could silently test a stale `dist/`.
+- The browser is found automatically: `CHROME_PATH`, then Chrome, Chromium, Brave, Edge (macOS, Linux, Windows paths), then Playwright's Chromium. Missing browsers and a missing `dist/` give clear errors.
+- `verify` prints `n/m checks passed`, lists the failures, and exits 1 if any check failed. Before, it always exited 0.
+- `results.json` has a new `diagnostics` section (phase, visibility and blur events per run), added to track down M9.
+- Fixed the M9 flake. In the dev-tools check, the key went to the lil-gui folder button, because the field was focused while its folder was still animating open. The game was right to pause: the key wasn't typed into a text field. Before the fix it failed in 5 of 6 isolated runs, and after it passed 6 of 6. The nitro check now fills the tank and waits up to 2.5 s for the boost, instead of a fixed 900 ms.
+- New `.github/workflows/ci.yml`: `npm ci`, lint, unit tests, typecheck and build on every push and pull request (Node 22, Ubuntu). The browser checks stay local because the runners have no GPU (M7).
+
 ### M1 task 1.4: dev tools (config panel and FPS meter)
 - New `src/debug/` (lil-gui 0.21): a config panel with sliders for the values read every frame (`PLAYER`, `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `EFFECTS`, headlights), with speeds in km/h. It also has run cheats (endless lives, refill nitro, full lives, skip 1 km), **copy changed values** (JSON diff against the defaults) and **reset all**.
   **Why:** M2 (gears and handling) is mostly tuning work. Editing live is faster than an edit-and-reload loop, and the diff makes it easy to put good values back into the config.
