@@ -19,10 +19,12 @@
   - [x] Move `ui/hooks.ts` formatters to `ui/format.ts`, and the `App.tsx` wiring hooks to `app/`.
   - [x] Add a lint rule or test that `engine/` never imports react, three, `scene/` or `ui/` (`src/architecture.test.ts`, which also keeps `state/` off the engine singletons).
 - [x] **1.2** Central config files: `config/cars.ts`, `config/difficulty.ts`, `config/physics.ts` (plus scoring, traffic, camera, render, audio, input), with re-exports from `config/index.ts` (ADR-010)
-- [ ] **1.3** Game state machine and screen router
-  - [ ] Add `garage` to `Phase`. Write a transition table and one `transition()` function.
-  - [ ] Add a `ScreenRouter` component in place of the inline phase conditionals.
-  - [ ] Unit tests for allowed and denied transitions.
+- [x] **1.3** Game state machine and screen router
+  - [x] Add `garage` to `Phase`. Write a transition table and one `transition()` function.
+  - [x] Add a `ScreenRouter` component in place of the inline phase conditionals.
+  - [x] Unit tests for allowed and denied transitions.
+  - [x] *(new)* Placeholder garage screen, `window.__store` under `?debug`, and 4 garage/menu checks in `verify.mjs`
+  - [ ] *(new)* A way into the garage from the start screen (with the showroom, 3.3)
 - [ ] **1.4** Debug panel (`lil-gui`) and FPS counter, dev only
   - [ ] Live-edit the key config values. Load it with a dynamic import behind `import.meta.env.DEV || ?debug`, so it never ships in the prod bundle.
 - [ ] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.

@@ -1,6 +1,6 @@
 # Known issues
 
-**State:** v2.0.0 plus M1 tasks 1.1–1.2. Tests (20/20), lint, typecheck and build pass, and the last `npm run verify` run passed 28/28 checks.
+**State:** v2.0.0 plus M1 tasks 1.1–1.3. Tests (26/26), lint, typecheck and build pass, and the last `npm run verify` run passed 32/32 checks.
 The issues from the original live build are listed in [REVERSE_ENGINEERING.md](../REVERSE_ENGINEERING.md) §4, and most were fixed in v2.0 (see [CHANGELOG.md](CHANGELOG.md)).
 
 **Severity:**
@@ -31,7 +31,6 @@ None known.
 | M2 | A11y | "Reduced motion" turns off camera shake, the FOV kick and the radial blur, but **not** the speed streaks, the HUD speed lines or the red hit flash. The README says streaks are disabled. | `CameraRig.tsx`, `Effects.tsx`, `SpeedStreaks.tsx`, `Hud.tsx` | 4.3 |
 | M3 | Determinism | The simulation uses a variable `dt`, so a run can't be reproduced from a seed and inputs. This blocks ghost runs and replays. | ADR-007 | before 6.4 |
 | M4 | Architecture | The spawner's fairness maths hard-codes `PLAYER.nitroSpeed` and `lateralSpeedHigh`. Per-car stats, gears, upgrades and two-way traffic would break the "always a free lane" guarantee. | `traffic.ts` `spawnRow` | 2.x / 3.1 (ADR-008) |
-| M5 | Architecture | `App.tsx` decides screens with inline phase checks. There is no garage phase and no central transition table. (The store no longer imports `game`: fixed in 1.1.) | `App.tsx` | 1.3 |
 | M6 | Content | There is only one player car and low-poly box traffic. | – | M3 |
 | M7 | Testing | No tests cover the UI, the store, input gestures or audio. `verify.mjs` needs a manually started preview server and a local Chrome, and there is no CI. | – | 1.x / 7.2 |
 | M8 | Content | The six optimised cars aren't drivable yet. `Car.tsx` loads only the meshopt Bentley (no DRACOLoader), finds wheels by bone name, and turns the model to face −Z. The new cars face +Z and use `wheel_*` nodes. A few small caliper parts may spin with the wheels, and the Audi's source wheels sit slightly asymmetrically. | `Car.tsx`, `config/cars.ts` | 3.2 |

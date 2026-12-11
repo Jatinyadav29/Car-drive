@@ -115,6 +115,30 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   await page.screenshot({ path: `${OUT}/01-start-screen.png` });
   results.perf.menu = await sample(page, 2000);
 
+  // Garage phase (placeholder screen until task 3.3): menu → garage → Esc → menu.
+  const phases = () => G(page, () => ({ app: window.__store.getState().phase, sim: window.__game.phase }));
+  await G(page, () => window.__store.getState().toGarage());
+  await page.waitForTimeout(300);
+  const inGarage = await phases();
+  const garageShown = await page.locator('#garage-title').isVisible();
+  check('garage: opens over the attract mode', inGarage.app === 'garage' && inGarage.sim === 'menu' && garageShown, JSON.stringify(inGarage));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  const back = await phases();
+  const startShown = await page.locator('.start-screen').isVisible();
+  check('garage: Esc returns to the start screen', back.app === 'menu' && startShown, JSON.stringify(back));
+  await G(page, () => window.__store.getState().toGarage());
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const drove = await phases();
+  check('garage: Enter starts a run', drove.app === 'playing' && drove.sim === 'playing', JSON.stringify(drove));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.waitForTimeout(400);
+  check('paused: Menu returns to the start screen', (await phases()).app === 'menu' && (await page.locator('.start-screen').isVisible()));
+
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
   check('Enter starts a run', (await state(page)).phase === 'playing');

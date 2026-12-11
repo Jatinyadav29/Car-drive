@@ -23,8 +23,22 @@ describe('engine ↔ store wiring', () => {
     expect(game.phase).toBe('paused');
     store.getState().resume();
     expect(game.phase).toBe('playing');
+    store.getState().pause();
     store.getState().toMenu();
     expect(game.phase).toBe('menu');
+  });
+
+  it('keeps the engine in its menu attract mode behind the garage', () => {
+    store.getState().toGarage();
+    expect(game.phase).toBe('menu');
+    game.step(1, { steer: 0, throttle: false, brake: false, nitro: false });
+    const t = game.time;
+    store.getState().toMenu();
+    expect(game.phase).toBe('menu');
+    expect(game.time).toBe(t);
+    store.getState().toGarage();
+    store.getState().startRun();
+    expect(game.phase).toBe('playing');
   });
 
   it('restarts the engine on startRun from paused and from over', () => {

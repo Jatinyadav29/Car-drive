@@ -1,6 +1,7 @@
 import type { ObstacleKind } from '../config';
 
-export type Phase = 'menu' | 'playing' | 'paused' | 'over';
+/** The simulation's phase. The app adds `garage` on top (state/phase.ts). */
+export type SimPhase = 'menu' | 'playing' | 'paused' | 'over';
 
 /** Continuous input sampled once per frame. */
 export interface InputState {

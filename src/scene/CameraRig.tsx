@@ -29,7 +29,7 @@ export function CameraRig() {
     const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
 
     let follow: number;
-    if (phase === 'menu') {
+    if (phase === 'menu' || phase === 'garage') {
       orbit.current += dt * MENU_CAMERA.orbitSpeed;
       const r = MENU_CAMERA.orbitRadius + portrait * MENU_CAMERA.portraitRadiusBonus;
       const a = Math.PI * 0.8 + Math.sin(orbit.current) * 0.9;

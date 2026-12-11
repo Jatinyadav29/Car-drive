@@ -1,10 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useGameWiring } from './app/useGameWiring';
 import { useGameStore } from './state/store';
-import { useIsTouch } from './ui/hooks';
-import { Hud } from './ui/Hud';
-import { GameOver, PauseMenu, StartScreen } from './ui/Screens';
-import { TouchControls } from './ui/TouchControls';
+import { ScreenRouter } from './ui/ScreenRouter';
 
 // Three.js, R3F and post-processing live in this chunk, loaded after first paint.
 const GameCanvas = lazy(() => import('./scene/GameCanvas'));
@@ -13,7 +10,6 @@ const START_SCREEN_FONTS = ['700 1em Rajdhani', '600 1em Rajdhani', '400 1em Out
 
 export default function App() {
   const phase = useGameStore((s) => s.phase);
-  const touch = useIsTouch();
   const surface = useRef<HTMLDivElement>(null);
   const [mountScene, setMountScene] = useState(false);
   useGameWiring(surface);
@@ -39,8 +35,6 @@ export default function App() {
     };
   }, []);
 
-  const inRun = phase === 'playing' || phase === 'paused' || phase === 'over';
-
   return (
     <div className={`app phase-${phase}`} ref={surface}>
       <div className="canvas-host">
@@ -50,11 +44,7 @@ export default function App() {
           </Suspense>
         )}
       </div>
-      {inRun && <Hud />}
-      {phase === 'playing' && touch && <TouchControls />}
-      {phase === 'menu' && <StartScreen />}
-      {phase === 'paused' && <PauseMenu />}
-      {phase === 'over' && <GameOver />}
+      <ScreenRouter phase={phase} />
     </div>
   );
 }

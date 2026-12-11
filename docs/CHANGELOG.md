@@ -4,6 +4,17 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M1 task 1.3: state machine and screen router (ADR-011)
+- New `state/phase.ts`: the app `Phase` adds `garage`; `TRANSITIONS` lists every allowed change, and `transition()` applies it. Every store phase action goes through it, and a refused action changes nothing.
+  **Why:** phase rules were spread over the store and the input handler. The garage (M3) and the difficulty and mode screens (M5, M6) add phases, and need one table to extend.
+- The engine's phase type is now `SimPhase` (no `garage`). Behind the garage the engine keeps its menu attract mode.
+- New store action `toGarage`. Esc in the garage returns to the menu, and Enter starts a run.
+- `ui/ScreenRouter.tsx` and the `ui/routes.ts` table replace the inline `phase === …` checks in `App.tsx`.
+- `ui/Garage.tsx`: a placeholder garage screen (Drive / Menu). It isn't linked from the start screen yet (task 3.3).
+- Behaviour change: `toMenu` and `startRun` mid-run (`playing`) are now refused. Nothing in the UI called them.
+- `?debug` also exposes `window.__store`. `verify.mjs` has 4 new checks (garage open, Esc back, Enter drives, Menu from pause): 32/32 pass.
+- Tests 20 → 26: every allowed and denied transition, store actions (refusals, resume vs restart), and the garage wiring.
+
 ### M1 task 1.2: config split by domain (ADR-010)
 - `src/config.ts` is now `src/config/{road,physics,scoring,difficulty,traffic,camera,render,audio,input,storage,units}.ts`, next to the existing `cars.ts`. `config/index.ts` re-exports all of them, so every `from '../config'` import is unchanged.
   **Why:** M2 (gears), M3 (per-car stats) and M5 (difficulty presets) each grow one domain. Separate files keep those changes apart.

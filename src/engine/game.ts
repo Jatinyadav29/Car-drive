@@ -12,7 +12,7 @@ import {
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
 import { approach, clamp, createRng, damp, lerp, type Rng } from './math';
 import { Traffic } from './traffic';
-import type { GameEvent, InputState, Obstacle, Phase, PlayerState, RunStats } from './types';
+import type { GameEvent, InputState, Obstacle, PlayerState, RunStats, SimPhase } from './types';
 
 type Listener = (event: GameEvent) => void;
 
@@ -46,7 +46,7 @@ const freshStats = (): RunStats => ({
  * deterministic for a given seed and input sequence.
  */
 export class Game {
-  phase: Phase = 'menu';
+  phase: SimPhase = 'menu';
   player: PlayerState = freshPlayer();
   stats: RunStats = freshStats();
   combo = 0;

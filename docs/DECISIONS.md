@@ -88,9 +88,12 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - `engine/difficulty.ts` stays as the *logic*, and `config/difficulty.ts` holds the *presets*.
 **Update (task 1.2):** done. Three extra files hold values that no listed domain owns: `road.ts` (`ROAD`, `LANE_CENTERS`, `ROAD_HALF_WIDTH`, shared by the engine, scene and render config), `storage.ts` (`STORAGE_KEYS`) and `units.ts` (`kmh`). Config files import only each other, which `architecture.test.ts` checks.
 
-## ADR-011: Garage and screen routing (Proposed, task 1.3)
-**Status:** Proposed
+## ADR-011: Garage and screen routing (task 1.3)
+**Status:** Accepted (task 1.3)
 **Decision:**
 - Extend `Phase` to `'menu' | 'garage' | 'playing' | 'paused' | 'over'`.
 - Add a `ScreenRouter` component that maps phase to screen, instead of the inline conditionals in `App.tsx`.
 - Make transitions explicit: a table of allowed `from → to` pairs, enforced in one `transition()` function and unit-tested.
+**Update (task 1.3):** done, with two refinements.
+- The engine keeps its own `SimPhase` (without `garage`), and `Phase` lives in `state/phase.ts`. The engine has nothing to simulate in a garage, so it stays in its menu attract mode and the scene keeps rendering behind the garage screen.
+- The routes are a table (`ui/routes.ts`), not a switch, so phase → screen is data that TypeScript checks for completeness.

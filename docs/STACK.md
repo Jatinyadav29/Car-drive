@@ -39,13 +39,13 @@ There is no physics library, no drei and no icon library. All three were dropped
 
 | Script | Command | Notes |
 |---|---|---|
-| `dev` | `vite` | http://localhost:5173. Add `?debug` to expose `window.__game`. |
+| `dev` | `vite` | http://localhost:5173. Add `?debug` to expose `window.__game` and `window.__store`. |
 | `build` | `tsc -b && vite build` | Typecheck, then build to `dist/`. |
 | `preview` | `vite preview` | Serves `dist/` on :4173 (the target for `verify`). |
-| `test` | `vitest run` | 20 tests (12 engine, 4 wiring, 4 module boundaries). |
+| `test` | `vitest run` | 26 tests (12 engine, 5 wiring, 5 phase transitions and store actions, 4 module boundaries). |
 | `lint` | `oxlint src` | |
 | `typecheck` | `tsc -b` | |
-| `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 28 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
+| `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 32 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
 
 ## Build output (current)
 
@@ -78,7 +78,7 @@ To deploy, import the repo in Vercel, or run `npx vercel --prod`. The previous l
 
 | Flag | Effect |
 |---|---|
-| `?debug` | Exposes `window.__game` (used by `verify.mjs`). |
+| `?debug` | Exposes `window.__game` (the engine) and `window.__store` (the zustand store), used by `verify.mjs`. |
 
 If env vars are added later (for example `VITE_*` for a leaderboard), list them here and in `.env.example`.
 

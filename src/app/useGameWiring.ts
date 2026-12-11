@@ -25,6 +25,7 @@ export function useGameWiring(surface: React.RefObject<HTMLDivElement | null>) {
       switch (action) {
         case 'pause':
           if (s.phase === 'playing' || s.phase === 'paused') s.togglePause();
+          else if (s.phase === 'garage') s.toMenu();
           break;
         case 'mute':
           s.updateSettings({ muted: !s.settings.muted });
@@ -33,7 +34,7 @@ export function useGameWiring(surface: React.RefObject<HTMLDivElement | null>) {
           s.updateSettings({ camera: s.settings.camera === 'chase' ? 'hood' : 'chase' });
           break;
         case 'confirm':
-          if (s.phase === 'menu' && s.sceneReady) s.startRun();
+          if ((s.phase === 'menu' || s.phase === 'garage') && s.sceneReady) s.startRun();
           else if (s.phase === 'over') s.startRun();
           else if (s.phase === 'paused') s.resume();
           break;
