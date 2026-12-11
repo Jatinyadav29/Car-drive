@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5, and M2 task 2.0). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -42,6 +42,7 @@ src/
   engine/               framework-free game logic
     game.ts             Game class: phases, player physics, contacts, scoring, events
     traffic.ts          obstacle pool, row spawner, lane changers, "no wall" guarantee
+    capabilities.ts     CarCapabilities: top/lateral speed and brake floor the spawner sizes gaps from (ADR-008)
     difficulty.ts       distance → difficulty level → spawn/speed params
     input.ts            keyboard + swipe/tap + hold buttons → InputState / actions
     audio.ts            Web Audio synth (engine, wind, ambience, event sounds)
@@ -49,6 +50,7 @@ src/
     math.ts             clamp, lerp, damp, approach, smoothstep, seeded RNG
     types.ts            Phase, InputState, Obstacle, PlayerState, RunStats, GameEvent
     game.test.ts        Vitest: difficulty, spawner, player, scoring, lives
+    capabilities.test.ts Vitest: gap rule and no-wall guarantee for 4 capability profiles
   state/store.ts        zustand store: phase, settings, best record, quality tier
   state/phase.ts        app Phase (adds garage), transition table, transition()
   state/phase.test.ts   Vitest: every allowed and denied transition, store phase actions
@@ -165,9 +167,10 @@ M2 replaces the longitudinal model with an engine, RPM and gearbox *(planned, ta
 The spawner is in `engine/traffic.ts`.
 
 - **Pool:** 48 `Obstacle` objects, allocated once and recycled when they fall 14 m behind the car.
-- **Rows:** `cursor` walks ahead of the player. Each row blocks 1 or 2 of the 3 lanes (`doubleBlockChance`) and always leaves one lane free. The free lane is chosen next to the previous one when possible, and the row gap is stretched if the player needs more time to shift two lanes at nitro speed.
+- **Rows:** `cursor` walks ahead of the player. Each row blocks 1 or 2 of the 3 lanes (`doubleBlockChance`) and always leaves one lane free. The free lane is chosen next to the previous one when possible, and the row gap is stretched if the player needs more time to shift lanes at top speed (`laneShiftDistance` × `laneShiftSafety`).
+- **Car capabilities (ADR-008):** `Game.start(caps)` passes a `CarCapabilities` to `Traffic.reset(caps)`. The gap maths and the work-zone look-ahead read it, and so does the player physics, so the spawner always assumes the car that is driving. It defaults to `playerCapabilities()` (from `PLAYER`).
 - **Sections:** rows come in sections of 6–11. A section is either `traffic` (moving sedans, coupés, trucks) or `work` (parked cones and barriers, at half length). Trucks unlock at difficulty 0.12, work zones at 0.2 and lane-changers at 0.3.
-- **No-wall guarantee:** parked hazards and moving traffic close in at different speeds, so a work-zone row checks where existing moving cars *will be* when the player reaches it, and never leaves a lane free that one of those cars will fill. Lane-changers only move if the target lane is clear (`laneClear`), the move would not block every lane (`wouldWall`), and no parked hazard is ahead. The 16-seed simulation test in `game.test.ts` covers this.
+- **No-wall guarantee:** parked hazards and moving traffic close in at different speeds, so a work-zone row checks where existing moving cars *will be* when the player reaches it, and never leaves a lane free that one of those cars will fill. Lane-changers only move if the target lane is clear (`laneClear`), the move would not block every lane (`wouldWall`), and no parked hazard is ahead. The 16-seed simulation test in `game.test.ts` covers this, and `capabilities.test.ts` repeats it for 4 car profiles.
 - **Lane changers:** `armed` → `blinking` (0.9 s indicator) → `moving` (1.3 s smoothstep) → `none`.
 
 ## Collision

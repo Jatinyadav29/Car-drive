@@ -4,6 +4,14 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M2 task 2.0: spawner fairness follows the car (ADR-008)
+- New `engine/capabilities.ts`: `CarCapabilities { topSpeed, lateralSpeedLow, lateralSpeedHigh, minSpeedOverFlow }`, with `playerCapabilities()` (read from `PLAYER`), `lateralSpeedAt()` and `laneShiftDistance()`.
+  **Why:** the spawner sized its lane-shift gap from `PLAYER.nitroSpeed` and `lateralSpeedHigh`, and its work-zone look-ahead from `brakeSpeedOverFlow`. Gears (M2), per-car stats (3.1) and upgrades (6.6) make those per-car values, and with constants a faster car could meet rows it can't steer through.
+- `Game.start(caps?)` takes the car for the run. The player's nitro target, lateral speed and brake floor read it, and `Traffic.reset(caps)` sizes the gaps from the same object, so the two can't drift apart. With no argument it uses `PLAYER`, so behaviour is unchanged. The throttle target is capped at the car's top speed.
+- The hard-coded 1.15 margin is now `TRAFFIC.laneShiftSafety`.
+- New `capabilities.test.ts` (tests 27 → 41): the helpers, and for each of 4 profiles (default, fast, sluggish steering, low brake floor) every moved free lane has room at top speed, no wall forms over the full difficulty ramp (6 seeds), and the player obeys the caps. Making the spawner ignore the caps fails 3 of them.
+- Fixes KNOWN_ISSUES M4.
+
 ### M1 task 1.5: self-contained verify, and CI
 - `npm run verify` builds, and `scripts/verify.mjs` serves `dist/` itself with Vite's `preview()` API on a free port, then stops it in a `finally` block. A `baseUrl` argument still tests an external server.
   **Why:** it used to need `npm run preview` in another terminal, and could silently test a stale `dist/`.

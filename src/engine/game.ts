@@ -9,8 +9,9 @@ import {
   ROAD_HALF_WIDTH,
   SCORING,
 } from '../config';
+import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
-import { approach, clamp, createRng, damp, lerp, type Rng } from './math';
+import { approach, clamp, createRng, damp, type Rng } from './math';
 import { Traffic } from './traffic';
 import type { GameEvent, InputState, Obstacle, PlayerState, RunStats, SimPhase } from './types';
 
@@ -91,7 +92,12 @@ export class Game {
     this.player.halfLength = halfLength;
   }
 
-  start() {
+  /**
+   * Starts a run. `caps` is the car being driven (ADR-008): it sets the
+   * player's top speed, lateral speed and brake floor, and the spawner sizes
+   * its gaps from the same values. Defaults to the current `PLAYER` config.
+   */
+  start(caps: CarCapabilities = playerCapabilities()) {
     const { halfWidth, halfLength } = this.player;
     this.player = { ...freshPlayer(), halfWidth, halfLength, speed: this.player.speed };
     this.stats = freshStats();
@@ -101,7 +107,7 @@ export class Game {
     this.laneTarget = null;
     this.level = 0;
     this.params = difficultyParams(0);
-    this.traffic.reset();
+    this.traffic.reset(caps);
     this.phase = 'playing';
   }
 
@@ -154,8 +160,13 @@ export class Game {
     }
   }
 
+  /** The car the current (or last) run was started with. */
+  get capabilities(): Readonly<CarCapabilities> {
+    return this.traffic.capabilities;
+  }
+
   private minSpeed() {
-    return this.params.flowSpeed * PLAYER.brakeSpeedOverFlow;
+    return this.params.flowSpeed * this.capabilities.minSpeedOverFlow;
   }
 
   private updatePlayer(dt: number, input: InputState) {
@@ -196,12 +207,13 @@ export class Game {
       : Math.min(1, p.nitro + NITRO.regenPerSec * dt);
     p.braking = input.brake && !p.boosting;
 
+    const caps = this.capabilities;
     const target = p.boosting
-      ? PLAYER.nitroSpeed
+      ? caps.topSpeed
       : p.braking
         ? this.minSpeed()
         : input.throttle
-          ? PLAYER.throttleSpeed
+          ? Math.min(PLAYER.throttleSpeed, caps.topSpeed)
           : this.params.cruiseSpeed;
     if (p.speed < target) {
       p.speed = approach(p.speed, target, (p.boosting ? PLAYER.nitroAccel : PLAYER.accel) * dt);
@@ -223,8 +235,7 @@ export class Game {
         this.laneTarget = null;
       }
     }
-    const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
-    const lateralMax = lerp(PLAYER.lateralSpeedLow, PLAYER.lateralSpeedHigh, speedFrac);
+    const lateralMax = lateralSpeedAt(caps, p.speed);
     p.vx = damp(p.vx, axis * lateralMax, PLAYER.lateralResponse, dt);
     p.x += p.vx * dt;
     const limit = ROAD_HALF_WIDTH - p.halfWidth - PLAYER.edgeMargin;

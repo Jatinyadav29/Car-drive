@@ -57,8 +57,8 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - Option B: record player and obstacle transforms (a snapshot ring buffer), which is simpler but bigger.
 - **Recommendation:** A, done before 6.4, as its own task.
 
-## ADR-008: Spawner fairness must track the player's real capabilities (Proposed)
-**Status:** Proposed (needed by M2, M3 and M5)
+## ADR-008: Spawner fairness must track the player's real capabilities
+**Status:** Accepted (task 2.0). The two-way term is still open (5.2).
 **Context:**
 - `traffic.ts` sizes row gaps from `PLAYER.nitroSpeed` and `PLAYER.lateralSpeedHigh`.
 - With gears, per-car stats (3 cars), upgrades (6.6) and two-way traffic (5.2), these stop being constants.
@@ -66,6 +66,10 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - Pass a `CarCapabilities { topSpeed, lateralSpeed }` into `Traffic` at run start.
 - Two-way traffic gets its own closing-speed term.
 - Extend the 16-seed "never blocks every lane" test to every car × difficulty.
+**Update (task 2.0):** done, with three refinements.
+- `CarCapabilities` is `{ topSpeed, lateralSpeedLow, lateralSpeedHigh, minSpeedOverFlow }`. Lateral speed varies with forward speed, so the gap uses `lateralSpeedAt(caps, topSpeed)`. The work-zone look-ahead needs the brake floor, so that is a capability too.
+- The player physics reads the same object (`Game.start(caps)`), so the car can't be faster than the spawner assumes. `PLAYER` stays the source for the default car until 3.1.
+- There are no per-car stats or difficulty presets yet, so the tests use 4 capability profiles across the whole difficulty ramp. Rerun them with the real cars (3.1) and presets (5.1).
 
 ## ADR-009: Car assets and licensing (Proposed)
 **Status:** Proposed (blocks 3.1–3.2)

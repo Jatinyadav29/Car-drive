@@ -32,11 +32,11 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 | `halfWidth` / `halfLength` | 1.05 / 2.7 m | Footprint used until the GLB is measured. | Replaced at runtime |
 | `cruiseSpeedStart` → `cruiseSpeedEnd` | 95 → 165 km/h | Speed with no input, rising with difficulty. | 70–180, and must stay above traffic `flowSpeed` |
 | `throttleSpeed` | 205 km/h | Target speed while holding throttle. | Above cruiseSpeedEnd, below nitroSpeed |
-| `nitroSpeed` ⚠️ | 265 km/h | Nitro target. Also the top of the HUD scale, the FOV/blur scale, and the **spawner's lane-shift gap**. | 220–320 |
-| `brakeSpeedOverFlow` | 1.25 | Brake target = traffic speed × this. Must be > 1 so you never fall back into traffic. | 1.1–1.6 |
+| `nitroSpeed` ⚠️ | 265 km/h | Nitro target and the default car's `topSpeed` (`playerCapabilities()`), so it sets the **spawner's lane-shift gap**. Also the top of the HUD scale and the FOV/blur scale. | 220–320 |
+| `brakeSpeedOverFlow` | 1.25 | Brake target = traffic speed × this (`minSpeedOverFlow`, also used by the work-zone look-ahead). Must be > 1 so you never fall back into traffic. | 1.1–1.6 |
 | `accel` / `nitroAccel` | 11 / 24 m/s² | Acceleration towards the target. | 6–20 / 15–40 |
 | `brakeDecel` / `coastDecel` | 32 / 9 m/s² | Deceleration when braking / coasting above the target. | 20–45 / 4–15 |
-| `lateralSpeedLow` / `lateralSpeedHigh` ⚠️ | 11 / 15 m/s | Max sideways speed at low / top speed. `High` feeds the spawner's gap maths. | 8–14 / 12–20 |
+| `lateralSpeedLow` / `lateralSpeedHigh` ⚠️ | 11 / 15 m/s | Max sideways speed at low / top speed. Both go into `CarCapabilities`, and `High` feeds the spawner's gap maths. | 8–14 / 12–20 |
 | `lateralResponse` | 12 | Damping rate towards the target sideways speed (higher feels snappier). | 6–20 |
 | `laneSeekGain` | 1.6 | P-gain when auto-steering to a swiped lane. | 1–3 (higher overshoots) |
 | `laneSnapEpsilon` | 0.08 m | Snap distance for the lane target. | 0.03–0.2 |
@@ -113,6 +113,7 @@ Keep `halfWidth` under 1.4, so a car in the next lane is still passable. These s
 | `blinkSeconds` / `laneChangeSeconds` | 0.9 / 1.3 s | Indicator time / lane-change time. | 0.5–2 / 0.8–2.5 |
 | `laneChangeTriggerFar` / `Near` | −75 / −38 m | Window ahead of the player in which a change may start. | Far < Near < −20 |
 | `laneChangeClearance` | 14 m | Clear length needed in the target lane. | 8–25 |
+| `laneShiftSafety` ⚠️ | 1.15 | Margin on the room left when the free lane moves (`laneShiftDistance` × this). Below 1 makes shifts unreachable at top speed. | 1.05–1.5 |
 | `wallWindow` ⚠️ | 9 m | z window used to check that a lane change doesn't create a wall. | 6–15 |
 | `coneSpacing` / `conesPerRow` | 3.2 m / 3 | Cone layout in a work-zone row. | 2–5 / 1–5 |
 | `blinkHz` / `barrierFlashHz` / `laneChangeYaw` | 2.2 / 1.4 / 0.09 | Visual signal rates and body yaw. | Visual only |

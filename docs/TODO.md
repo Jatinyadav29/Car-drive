@@ -37,7 +37,11 @@
   - [ ] *(new)* Run `verify` in CI. This needs a GPU-backed runner, or perf thresholds relaxed for SwiftShader (7.1 / 7.2)
 
 ## M2 Gear physics and handling
-- [ ] *(new)* **2.0** Make spawner fairness use `CarCapabilities` instead of `PLAYER` constants (ADR-008), plus tests
+- [x] *(new)* **2.0** Make spawner fairness use `CarCapabilities` instead of `PLAYER` constants (ADR-008), plus tests
+  - [x] `engine/capabilities.ts`: `CarCapabilities`, `playerCapabilities()`, `lateralSpeedAt()`, `laneShiftDistance()`. `Game.start(caps)` hands it to the player physics and `Traffic.reset(caps)`.
+  - [x] Tests for 4 capability profiles (default, fast, sluggish steering, low brake floor): the gap rule, the no-wall guarantee, and the player obeying the caps
+  - [ ] *(new)* Scale the HUD, FOV, blur and streaks from `game.capabilities.topSpeed` instead of `PLAYER.nitroSpeed` (do it with the tachometer, 2.7)
+  - [ ] *(new)* Two-way closing-speed term in the spawner (with 5.2)
 - [ ] **2.1** Engine model: torque curve, RPM, idle/redline, rev limiter
 - [ ] **2.2** Gearbox: ratios, final drive, shift delay, auto mode
 - [ ] **2.3** Manual mode, and on-screen gear buttons on mobile
