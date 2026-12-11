@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { STORAGE_KEYS, type QualityTier } from '../config';
-import { game } from '../engine/game';
 import { loadJSON, saveJSON } from '../engine/storage';
-import type { Phase, RunStats } from '../engine/types';
+import type { RunStats } from '../engine/types';
+import { transition, type Phase } from './phase';
+
+export type { Phase } from './phase';
 
 export type CameraView = 'chase' | 'hood';
 export type QualitySetting = 'auto' | QualityTier;
@@ -54,12 +56,16 @@ interface AppState {
   sceneReady: boolean;
   loadError: string | null;
   autoTier: QualityTier;
+  /** Bumped by every startRun, so the wiring can tell a restart from a resume. */
+  runId: number;
 
+  /** Starts a fresh run (from the menu, the garage, or as a restart from paused / over). */
   startRun: () => void;
+  toGarage: () => void;
   pause: () => void;
   resume: () => void;
   togglePause: () => void;
-  finishRun: () => void;
+  finishRun: (run: RunStats) => void;
   toMenu: () => void;
   updateSettings: (patch: Partial<Settings>) => void;
   setLoadProgress: (p: number) => void;
@@ -68,69 +74,75 @@ interface AppState {
   downgradeQuality: () => void;
 }
 
-export const useGameStore = create<AppState>((set, get) => ({
-  phase: 'menu',
-  settings: loadJSON(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
-  best: loadJSON(STORAGE_KEYS.best, EMPTY_BEST),
-  lastRun: null,
-  newBest: false,
-  loadProgress: 0,
-  sceneReady: false,
-  loadError: null,
-  autoTier: detectTier(),
+export const useGameStore = create<AppState>((set, get) => {
+  /** Every phase change goes through the transition table. Returns false if it was refused. */
+  const go = (to: Phase, patch: Partial<AppState> = {}) => {
+    const from = get().phase;
+    if (transition(from, to) === from) return false;
+    set({ ...patch, phase: to });
+    return true;
+  };
 
-  startRun: () => {
-    game.start();
-    set({ phase: 'playing', lastRun: null, newBest: false });
-  },
-  pause: () => {
-    if (get().phase !== 'playing') return;
-    game.pause();
-    set({ phase: 'paused' });
-  },
-  resume: () => {
-    if (get().phase !== 'paused') return;
-    game.resume();
-    set({ phase: 'playing' });
-  },
-  togglePause: () => (get().phase === 'paused' ? get().resume() : get().pause()),
-  finishRun: () => {
-    const run = { ...game.stats, score: Math.round(game.stats.score) };
-    const prev = get().best;
-    const newBest = run.score > prev.score;
-    const best: BestRecord = {
-      score: Math.max(prev.score, run.score),
-      distance: Math.max(prev.distance, run.distance),
-      topSpeed: Math.max(prev.topSpeed, run.topSpeed),
-      bestCombo: Math.max(prev.bestCombo, run.bestCombo),
-    };
-    saveJSON(STORAGE_KEYS.best, best);
-    set({ phase: 'over', lastRun: run, best, newBest });
-  },
-  toMenu: () => {
-    game.toMenu();
-    set({ phase: 'menu' });
-  },
-  updateSettings: (patch) => {
-    const settings = { ...get().settings, ...patch };
-    saveJSON(STORAGE_KEYS.settings, settings);
-    set({ settings });
-  },
-  setLoadProgress: (p) => set({ loadProgress: Math.max(get().loadProgress, p) }),
-  setSceneReady: () => set({ sceneReady: true, loadProgress: 1 }),
-  setLoadError: (message) => set({ loadError: message }),
-  downgradeQuality: () => {
-    const order: QualityTier[] = ['high', 'medium', 'low'];
-    const i = order.indexOf(get().autoTier);
-    if (i < order.length - 1) set({ autoTier: order[i + 1] });
-  },
-}));
+  return {
+    phase: 'menu',
+    settings: loadJSON(STORAGE_KEYS.settings, DEFAULT_SETTINGS),
+    best: loadJSON(STORAGE_KEYS.best, EMPTY_BEST),
+    lastRun: null,
+    newBest: false,
+    loadProgress: 0,
+    sceneReady: false,
+    loadError: null,
+    autoTier: detectTier(),
+    runId: 0,
+
+    // Phase actions only change UI state, through state/phase.ts. app/wiring.ts applies them to the engine.
+    startRun: () => {
+      go('playing', { runId: get().runId + 1, lastRun: null, newBest: false });
+    },
+    toGarage: () => {
+      go('garage');
+    },
+    pause: () => {
+      go('paused');
+    },
+    resume: () => {
+      // paused → playing is also a restart; only a resume keeps the runId.
+      if (get().phase === 'paused') go('playing');
+    },
+    togglePause: () => (get().phase === 'paused' ? get().resume() : get().pause()),
+    finishRun: (stats) => {
+      const run = { ...stats, score: Math.round(stats.score) };
+      const prev = get().best;
+      const newBest = run.score > prev.score;
+      const best: BestRecord = {
+        score: Math.max(prev.score, run.score),
+        distance: Math.max(prev.distance, run.distance),
+        topSpeed: Math.max(prev.topSpeed, run.topSpeed),
+        bestCombo: Math.max(prev.bestCombo, run.bestCombo),
+      };
+      if (!go('over', { lastRun: run, best, newBest })) return;
+      saveJSON(STORAGE_KEYS.best, best);
+    },
+    toMenu: () => {
+      go('menu');
+    },
+    updateSettings: (patch) => {
+      const settings = { ...get().settings, ...patch };
+      saveJSON(STORAGE_KEYS.settings, settings);
+      set({ settings });
+    },
+    setLoadProgress: (p) => set({ loadProgress: Math.max(get().loadProgress, p) }),
+    setSceneReady: () => set({ sceneReady: true, loadProgress: 1 }),
+    setLoadError: (message) => set({ loadError: message }),
+    downgradeQuality: () => {
+      const order: QualityTier[] = ['high', 'medium', 'low'];
+      const i = order.indexOf(get().autoTier);
+      if (i < order.length - 1) set({ autoTier: order[i + 1] });
+    },
+  };
+});
 
 /** Effective quality tier after applying the user's setting. */
 export const selectTier = (s: AppState): QualityTier =>
   s.settings.quality === 'auto' ? s.autoTier : s.settings.quality;
 
-// The engine reports the end of a run; the store turns it into UI state.
-game.on((event) => {
-  if (event.type === 'gameOver') useGameStore.getState().finishRun();
-});

@@ -1,15 +1,58 @@
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
+import path from 'node:path';
+import { preview } from 'vite';
 
-// End-to-end check of every feature against a running build.
-// Usage: npm run build && npm run preview  (in another terminal)
-//        CHROME_PATH=/path/to/chrome npm run verify
+// End-to-end check of every feature against the production build.
+//
+//   npm run verify [outDir] [baseUrl]
+//
+// `npm run verify` builds first, then this script serves dist/ with `vite preview` on a free
+// port and stops it at the end. Pass a baseUrl to test a server you run yourself instead.
+// The browser is CHROME_PATH, or the first Chromium-based browser found (see BROWSERS).
+// Exits with code 1 if any check fails.
 const OUT = process.argv[2] ?? 'docs/after';
-const BASE = process.argv[3] ?? 'http://localhost:4173/';
-const URL = BASE + '?debug';
-const EXE = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const BASE_ARG = process.argv[3];
+
+const BROWSERS = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+];
+
+function findBrowser() {
+  if (process.env.CHROME_PATH) {
+    if (fs.existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
+    throw new Error(`CHROME_PATH does not exist: ${process.env.CHROME_PATH}`);
+  }
+  const candidates = [...BROWSERS, chromium.executablePath()];
+  const found = candidates.find((p) => p && fs.existsSync(p));
+  if (found) return found;
+  throw new Error(`No Chromium-based browser found. Set CHROME_PATH. Tried:\n  ${candidates.join('\n  ')}`);
+}
+
+/** Serves dist/ with vite preview on a free port, unless a baseUrl was given. */
+async function startServer() {
+  if (BASE_ARG) return { base: BASE_ARG.endsWith('/') ? BASE_ARG : BASE_ARG + '/', close: async () => {} };
+  if (!fs.existsSync(path.resolve('dist/index.html'))) throw new Error('dist/ is missing: run `npm run build` first (`npm run verify` does).');
+  const server = await preview({ logLevel: 'warn', preview: { port: 4173, strictPort: false, open: false } });
+  const base = server.resolvedUrls?.local[0];
+  if (!base) throw new Error('vite preview did not report a URL');
+  return { base, close: () => server.close() };
+}
+
+const EXE = findBrowser();
+const server = await startServer();
+const URL = server.base + '?debug';
+console.log(`verify: ${server.base} with ${path.basename(EXE)}`);
 fs.mkdirSync(OUT, { recursive: true });
-const results = { checks: {}, perf: {} };
+const results = { checks: {}, perf: {}, diagnostics: {} };
 const check = (name, ok, detail = '') => {
   results.checks[name] = { ok: !!ok, detail };
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
@@ -39,6 +82,19 @@ const probe = () => {
   };
   requestAnimationFrame(tick);
   window.__events = [];
+  // Diagnostics for flaky runs (KNOWN_ISSUES M9): every app phase change and visibility/focus event.
+  const t = () => Math.round(performance.now());
+  window.__phaseLog = [];
+  document.addEventListener('visibilitychange', () => window.__phaseLog.push([t(), 'visibility', document.visibilityState]));
+  window.addEventListener('blur', () => window.__phaseLog.push([t(), 'window blur']));
+  let lastPhase = null;
+  const watch = () => {
+    const phase = window.__store?.getState().phase;
+    if (phase && phase !== lastPhase) window.__phaseLog.push([t(), 'phase', phase]);
+    lastPhase = phase ?? lastPhase;
+    requestAnimationFrame(watch);
+  };
+  requestAnimationFrame(watch);
 };
 
 async function sample(page, ms) {
@@ -96,275 +152,354 @@ async function autopilot(page, ms) {
 }
 
 const browser = await chromium.launch({ executablePath: EXE, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+try {
+  // ================= DESKTOP =================
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(probe);
+    const errors = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    const debugChunks = [];
+    page.on('request', (r) => /\/assets\/debug-/.test(r.url()) && debugChunks.push(r.url()));
 
-// ================= DESKTOP =================
-{
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  const page = await ctx.newPage();
-  await page.addInitScript(probe);
-  const errors = [];
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+    const t0 = Date.now();
+    await page.goto(URL);
+    await waitReady(page);
+    results.perf.loadToPlayableMs = Date.now() - t0;
+    check('loads and enables Drive', true, `${results.perf.loadToPlayableMs} ms`);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `${OUT}/01-start-screen.png` });
+    results.perf.menu = await sample(page, 2000);
 
-  const t0 = Date.now();
-  await page.goto(URL);
-  await waitReady(page);
-  results.perf.loadToPlayableMs = Date.now() - t0;
-  check('loads and enables Drive', true, `${results.perf.loadToPlayableMs} ms`);
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: `${OUT}/01-start-screen.png` });
-  results.perf.menu = await sample(page, 2000);
-
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(300);
-  check('Enter starts a run', (await state(page)).phase === 'playing');
-  await page.keyboard.down('KeyW');
-  await autopilot(page, 5000);
-  await page.screenshot({ path: `${OUT}/02-driving.png` });
-  const s1 = await state(page);
-  check('throttle raises speed above cruise', s1.speed * 3.6 > 150, `${(s1.speed * 3.6).toFixed(0)} km/h`);
-
-  // Q/E lane hop
-  const lane0 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-  const hopKey = lane0 === 0 ? 'KeyE' : 'KeyQ';
-  await page.keyboard.press(hopKey);
-  await page.waitForTimeout(700);
-  const lane1 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-  check('Q/E hops one lane', Math.abs(lane1 - lane0) === 1, `${lane0} → ${lane1}`);
-
-  // Nitro (shielded so a stray hit can't cancel the boost mid-check)
-  await G(page, () => { window.__game.player.invuln = 3; });
-  await page.keyboard.down('Space');
-  await page.waitForTimeout(900);
-  const sN = await state(page);
-  results.perf.nitro = await sample(page, 1200);
-  await page.screenshot({ path: `${OUT}/03-nitro.png` });
-  await page.keyboard.up('Space');
-  check('Space boosts with nitro', sN.boosting && sN.speed * 3.6 > 205, `${(sN.speed * 3.6).toFixed(0)} km/h`);
-  check('no long frame on first nitro (shader warm-up)', results.perf.nitro.maxFrameMs < 120, `max ${results.perf.nitro.maxFrameMs} ms`);
-
-  // Drive a while to collect near misses and see the difficulty ramp
-  await autopilot(page, 20000);
-  results.perf.cruise = await sample(page, 3000);
-  const s2 = await state(page);
-  const ev = await G(page, () => window.__events);
-  check('near misses register and build a combo', ev.includes('nearMiss'), `${s2.nearMisses} near misses, score ${Math.round(s2.score)}`);
-  await page.screenshot({ path: `${OUT}/04-near-miss.png` });
-
-  // Pause / resume with Escape
-  await page.keyboard.up('KeyW');
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  const dA = (await state(page)).distance;
-  await page.waitForTimeout(800);
-  const dB = (await state(page)).distance;
-  const pausedUi = await page.isVisible('text=Paused');
-  await page.screenshot({ path: `${OUT}/05-paused.png` });
-  check('Esc pauses: simulation frozen and menu shown', dA === dB && pausedUi);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(300);
-  check('Esc resumes', (await state(page)).phase === 'playing');
-
-  // Tab hidden → auto pause
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await page.waitForTimeout(200);
-  check('hiding the tab auto-pauses', (await state(page)).phase === 'paused');
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await page.click('button:has-text("Resume")');
-  await page.waitForTimeout(200);
-
-  // Mute
-  await page.keyboard.press('KeyM');
-  await page.waitForTimeout(150);
-  const muted = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.settings.v2') || '{}').muted);
-  const muteBtn = await page.getAttribute('.hud-actions button:nth-of-type(1)', 'aria-label');
-  check('M toggles mute and persists it', muted === true && muteBtn === 'Unmute');
-  await page.keyboard.press('KeyM');
-
-  // Hood camera
-  await page.keyboard.press('KeyC');
-  await page.keyboard.down('KeyW');
-  await page.waitForTimeout(1500);
-  await page.screenshot({ path: `${OUT}/06-hood-camera.png` });
-  await page.keyboard.press('KeyC');
-  await page.keyboard.up('KeyW');
-
-  // Resize mid-run
-  await page.setViewportSize({ width: 700, height: 900 });
-  await page.waitForTimeout(800);
-  const canvasSize = await page.evaluate(() => { const c = document.querySelector('canvas'); const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
-  await page.screenshot({ path: `${OUT}/07-resized-portrait.png` });
-  check('canvas follows window resize', canvasSize[0] === 700 && canvasSize[1] === 900, canvasSize.join('×'));
-  await page.setViewportSize({ width: 1280, height: 720 });
-
-  // Crash out: drive straight into traffic until the run ends
-  const tCrash = Date.now();
-  await page.keyboard.down('KeyW');
-  while (Date.now() - tCrash < 60000) {
-    const s = await state(page);
-    if (s.phase === 'over') break;
-    // Steer toward the nearest obstacle ahead
-    await G(page, () => {
-      const g = window.__game;
-      let target = null;
-      for (const o of g.obstacles) if (o.active && o.z < -5 && o.z > -60 && (!target || o.z > target.z)) target = o;
-      if (target) g.laneTarget = target.lane;
-    });
-    await page.waitForTimeout(80);
-  }
-  await page.keyboard.up('KeyW');
-  await page.waitForTimeout(1600);
-  const overText = await page.evaluate(() => document.querySelector('.game-over')?.innerText ?? '');
-  await page.screenshot({ path: `${OUT}/08-game-over.png` });
-  check('three hits end the run with a results screen', /Run over/i.test(overText) && /Top speed/i.test(overText), overText.replace(/\n+/g, ' | ').slice(0, 140));
-  const topSpeedShown = /(\d+) km\/h/.exec(overText)?.[1];
-  check('game over shows the real top speed (old bug: always 0)', +topSpeedShown > 100, `${topSpeedShown} km/h`);
-  const best = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.best.v2') || '{}'));
-  check('high score saved to localStorage', best.score > 0, JSON.stringify(best));
-
-  await page.keyboard.press('KeyR');
-  await page.waitForTimeout(300);
-  check('R restarts from game over', (await state(page)).phase === 'playing');
-
-  // Reload → best persists on the start screen
-  await page.reload();
-  await waitReady(page);
-  const bestLine = await page.textContent('.best-line').catch(() => '');
-  check('best score shown after reload', /Best/.test(bestLine ?? ''), bestLine ?? '');
-
-  // Memory across several restarts
-  const heap0 = await G(page, () => performance.memory.usedJSHeapSize / 1048576);
-  for (let i = 0; i < 5; i++) {
-    await G(page, () => document.querySelector('button.primary.big')?.click());
-    await page.waitForTimeout(150);
-    await G(page, () => { window.__game.player.lives = 1; window.__game.player.invuln = 0; });
+    // Garage phase (placeholder screen until task 3.3): menu → garage → Esc → menu.
+    const phases = () => G(page, () => ({ app: window.__store.getState().phase, sim: window.__game.phase }));
+    await G(page, () => window.__store.getState().toGarage());
+    await page.waitForTimeout(300);
+    const inGarage = await phases();
+    const garageShown = await page.locator('#garage-title').isVisible();
+    check('garage: opens over the attract mode', inGarage.app === 'garage' && inGarage.sim === 'menu' && garageShown, JSON.stringify(inGarage));
     await page.keyboard.press('Escape');
-    await page.click('button:has-text("Menu")');
+    await page.waitForTimeout(300);
+    const back = await phases();
+    const startShown = await page.locator('.start-screen').isVisible();
+    check('garage: Esc returns to the start screen', back.app === 'menu' && startShown, JSON.stringify(back));
+    await G(page, () => window.__store.getState().toGarage());
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    const drove = await phases();
+    check('garage: Enter starts a run', drove.app === 'playing' && drove.sim === 'playing', JSON.stringify(drove));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.waitForTimeout(400);
+    check('paused: Menu returns to the start screen', (await phases()).app === 'menu' && (await page.locator('.start-screen').isVisible()));
+
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    check('Enter starts a run', (await state(page)).phase === 'playing');
+    await page.keyboard.down('KeyW');
+    await autopilot(page, 5000);
+    await page.screenshot({ path: `${OUT}/02-driving.png` });
+    const s1 = await state(page);
+    check('throttle raises speed above cruise', s1.speed * 3.6 > 150, `${(s1.speed * 3.6).toFixed(0)} km/h`);
+
+    // Q/E lane hop
+    const lane0 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    const hopKey = lane0 === 0 ? 'KeyE' : 'KeyQ';
+    await page.keyboard.press(hopKey);
+    await page.waitForTimeout(700);
+    const lane1 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    check('Q/E hops one lane', Math.abs(lane1 - lane0) === 1, `${lane0} → ${lane1}`);
+
+    // Nitro (shielded so a stray hit can't cancel the boost mid-check)
+    // Full tank too: a hit or an empty tank just before this point made the check flaky (M9).
+    await G(page, () => { window.__game.player.invuln = 3; window.__game.player.nitro = 1; });
+    await page.keyboard.down('Space');
+    await page.waitForFunction(() => window.__game.player.boosting && window.__game.player.speed * 3.6 > 205, null, { timeout: 2500 }).catch(() => {});
+    const sN = await state(page);
+    results.perf.nitro = await sample(page, 1200);
+    await page.screenshot({ path: `${OUT}/03-nitro.png` });
+    await page.keyboard.up('Space');
+    check('Space boosts with nitro', sN.boosting && sN.speed * 3.6 > 205, `${(sN.speed * 3.6).toFixed(0)} km/h`);
+    check('no long frame on first nitro (shader warm-up)', results.perf.nitro.maxFrameMs < 120, `max ${results.perf.nitro.maxFrameMs} ms`);
+
+    // Drive a while to collect near misses and see the difficulty ramp
+    await autopilot(page, 20000);
+    results.perf.cruise = await sample(page, 3000);
+    const s2 = await state(page);
+    const ev = await G(page, () => window.__events);
+    check('near misses register and build a combo', ev.includes('nearMiss'), `${s2.nearMisses} near misses, score ${Math.round(s2.score)}`);
+    await page.screenshot({ path: `${OUT}/04-near-miss.png` });
+
+    // Pause / resume with Escape
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    const dA = (await state(page)).distance;
+    await page.waitForTimeout(800);
+    const dB = (await state(page)).distance;
+    const pausedUi = await page.isVisible('text=Paused');
+    await page.screenshot({ path: `${OUT}/05-paused.png` });
+    check('Esc pauses: simulation frozen and menu shown', dA === dB && pausedUi);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    check('Esc resumes', (await state(page)).phase === 'playing');
+
+    // Tab hidden → auto pause
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(200);
+    check('hiding the tab auto-pauses', (await state(page)).phase === 'paused');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.click('button:has-text("Resume")');
+    await page.waitForTimeout(200);
+
+    // Mute
+    await page.keyboard.press('KeyM');
     await page.waitForTimeout(150);
+    const muted = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.settings.v2') || '{}').muted);
+    const muteBtn = await page.getAttribute('.hud-actions button:nth-of-type(1)', 'aria-label');
+    check('M toggles mute and persists it', muted === true && muteBtn === 'Unmute');
+    await page.keyboard.press('KeyM');
+
+    // Hood camera
+    await page.keyboard.press('KeyC');
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${OUT}/06-hood-camera.png` });
+    await page.keyboard.press('KeyC');
+    await page.keyboard.up('KeyW');
+
+    // Resize mid-run
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.waitForTimeout(800);
+    const canvasSize = await page.evaluate(() => { const c = document.querySelector('canvas'); const r = c.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    await page.screenshot({ path: `${OUT}/07-resized-portrait.png` });
+    check('canvas follows window resize', canvasSize[0] === 700 && canvasSize[1] === 900, canvasSize.join('×'));
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Crash out: drive straight into traffic until the run ends
+    const tCrash = Date.now();
+    await page.keyboard.down('KeyW');
+    while (Date.now() - tCrash < 60000) {
+      const s = await state(page);
+      if (s.phase === 'over') break;
+      // Steer toward the nearest obstacle ahead
+      await G(page, () => {
+        const g = window.__game;
+        let target = null;
+        for (const o of g.obstacles) if (o.active && o.z < -5 && o.z > -60 && (!target || o.z > target.z)) target = o;
+        if (target) g.laneTarget = target.lane;
+      });
+      await page.waitForTimeout(80);
+    }
+    await page.keyboard.up('KeyW');
+    await page.waitForTimeout(1600);
+    const overText = await page.evaluate(() => document.querySelector('.game-over')?.innerText ?? '');
+    await page.screenshot({ path: `${OUT}/08-game-over.png` });
+    check('three hits end the run with a results screen', /Run over/i.test(overText) && /Top speed/i.test(overText), overText.replace(/\n+/g, ' | ').slice(0, 140));
+    const topSpeedShown = /(\d+) km\/h/.exec(overText)?.[1];
+    check('game over shows the real top speed (old bug: always 0)', +topSpeedShown > 100, `${topSpeedShown} km/h`);
+    const best = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.best.v2') || '{}'));
+    check('high score saved to localStorage', best.score > 0, JSON.stringify(best));
+
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(300);
+    check('R restarts from game over', (await state(page)).phase === 'playing');
+
+    // Reload → best persists on the start screen
+    await page.reload();
+    await waitReady(page);
+    const bestLine = await page.textContent('.best-line').catch(() => '');
+    check('best score shown after reload', /Best/.test(bestLine ?? ''), bestLine ?? '');
+
+    // Memory across several restarts
+    const heap0 = await G(page, () => performance.memory.usedJSHeapSize / 1048576);
+    for (let i = 0; i < 5; i++) {
+      await G(page, () => document.querySelector('button.primary.big')?.click());
+      await page.waitForTimeout(150);
+      await G(page, () => { window.__game.player.lives = 1; window.__game.player.invuln = 0; });
+      await page.keyboard.press('Escape');
+      await page.click('button:has-text("Menu")');
+      await page.waitForTimeout(150);
+    }
+    const heap1 = await G(page, () => performance.memory.usedJSHeapSize / 1048576);
+    results.perf.heapAcrossRestartsMB = [+heap0.toFixed(1), +heap1.toFixed(1)];
+    check('no heap growth across 5 runs', heap1 - heap0 < 15, `${heap0.toFixed(1)} → ${heap1.toFixed(1)} MB`);
+
+    results.desktopErrors = errors;
+    results.longFrames = await page.evaluate(() => window.__long ?? []);
+    check('no console errors (desktop)', errors.length === 0, errors.join(' / '));
+    check('dev tools chunk is not loaded without ?gui', debugChunks.length === 0, debugChunks.join(', '));
+    results.diagnostics.desktop = await G(page, () => window.__phaseLog);
+    await ctx.close();
   }
-  const heap1 = await G(page, () => performance.memory.usedJSHeapSize / 1048576);
-  results.perf.heapAcrossRestartsMB = [+heap0.toFixed(1), +heap1.toFixed(1)];
-  check('no heap growth across 5 runs', heap1 - heap0 < 15, `${heap0.toFixed(1)} → ${heap1.toFixed(1)} MB`);
 
-  results.desktopErrors = errors;
-  results.longFrames = await page.evaluate(() => window.__long ?? []);
-  check('no console errors (desktop)', errors.length === 0, errors.join(' / '));
-  await ctx.close();
-}
+  // ================= DEV TOOLS (?gui) =================
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(probe);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(URL + '&gui');
+    await waitReady(page);
+    await page.waitForSelector('.debug-gui', { timeout: 10000 });
+    await page.waitForTimeout(800);
+    const fpsText = await page.locator('.debug-fps').textContent();
+    check('?gui shows the config panel and FPS meter', /\d+ fps/.test(fpsText ?? ''), (fpsText ?? '').split('\n')[0]);
+    await page.keyboard.press('Enter');
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(3500);
+    await page.getByText('PLAYER', { exact: true }).click();
+    const field = page.locator('.lil-controller', { hasText: 'throttleSpeed (km/h)' }).locator('input');
+    // The folder animates open: focusing the field before it is shown silently fails, and the key
+    // then goes to the folder button, which correctly does reach the game (KNOWN_ISSUES M9).
+    await field.click();
+    await page.waitForFunction(() => document.activeElement?.closest('.lil-controller')?.textContent.includes('throttleSpeed'), null, { timeout: 2000 });
+    const beforeKey = (await state(page)).phase;
+    await field.press('KeyP'); // a game key typed into the field must not pause
+    await page.waitForTimeout(100);
+    const afterKey = (await state(page)).phase;
+    await field.fill('150');
+    await field.press('Enter');
+    await page.waitForTimeout(3000);
+    const tuned = await state(page);
+    check('panel edits apply live (throttleSpeed → 150 km/h)', Math.abs(tuned.speed * 3.6 - 150) < 3, `${(tuned.speed * 3.6).toFixed(0)} km/h`);
+    check('typing in the panel does not drive the game', beforeKey === 'playing' && afterKey === 'playing', `${beforeKey} → ${afterKey}`);
+    await page.screenshot({ path: `${OUT}/14-dev-tools.png` });
+    check('no page errors (dev tools)', errors.length === 0, errors.join(' | '));
+    results.diagnostics.devTools = await G(page, () => window.__phaseLog);
+    await page.keyboard.up('KeyW');
+    await ctx.close();
+  }
 
-// ================= QUALITY TIERS =================
-for (const quality of ['high', 'medium', 'low']) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  await ctx.addInitScript((q) => localStorage.setItem('bnr.settings.v2', JSON.stringify({ quality: q })), quality);
-  const page = await ctx.newPage();
-  await page.addInitScript(probe);
-  await page.goto(URL);
-  await waitReady(page);
-  await page.keyboard.press('Enter');
-  await page.keyboard.down('KeyW');
-  await page.waitForTimeout(3000);
-  results.perf[`tier_${quality}`] = await sample(page, 4000);
-  results.perf[`tier_${quality}_long`] = await page.evaluate(() => window.__long ?? []);
-  console.log('tier', quality, JSON.stringify(results.perf[`tier_${quality}`]));
-  await ctx.close();
-}
+  // ================= QUALITY TIERS =================
+  for (const quality of ['high', 'medium', 'low']) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await ctx.addInitScript((q) => localStorage.setItem('bnr.settings.v2', JSON.stringify({ quality: q })), quality);
+    const page = await ctx.newPage();
+    await page.addInitScript(probe);
+    await page.goto(URL);
+    await waitReady(page);
+    await page.keyboard.press('Enter');
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(3000);
+    results.perf[`tier_${quality}`] = await sample(page, 4000);
+    results.perf[`tier_${quality}_long`] = await page.evaluate(() => window.__long ?? []);
+    console.log('tier', quality, JSON.stringify(results.perf[`tier_${quality}`]));
+    await ctx.close();
+  }
 
-// ================= MOBILE =================
-{
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
-  const page = await ctx.newPage();
-  await page.addInitScript(probe);
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(URL);
-  await waitReady(page);
-  await page.waitForTimeout(1000);
-  await page.screenshot({ path: `${OUT}/09-mobile-start.png` });
-  await page.tap('button.primary.big');
-  await page.waitForTimeout(1500);
-  check('mobile: tap Drive starts', (await state(page)).phase === 'playing');
-  const touchUi = await page.isVisible('.touch-controls');
-  check('mobile: touch controls shown', touchUi);
-  await page.screenshot({ path: `${OUT}/10-mobile-playing.png` });
+  // ================= MOBILE =================
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(probe);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(URL);
+    await waitReady(page);
+    await page.waitForTimeout(1000);
+    await page.screenshot({ path: `${OUT}/09-mobile-start.png` });
+    await page.tap('button.primary.big');
+    await page.waitForTimeout(1500);
+    check('mobile: tap Drive starts', (await state(page)).phase === 'playing');
+    const touchUi = await page.isVisible('.touch-controls');
+    check('mobile: touch controls shown', touchUi);
+    await page.screenshot({ path: `${OUT}/10-mobile-playing.png` });
 
-  const cdp = await ctx.newCDPSession(page);
-  const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  const swipe = async (x0, x1, y) => {
-    await touch('touchStart', x0, y);
-    for (let i = 1; i <= 6; i++) { await touch('touchMove', x0 + ((x1 - x0) * i) / 6, y); await page.waitForTimeout(16); }
+    const cdp = await ctx.newCDPSession(page);
+    const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const swipe = async (x0, x1, y) => {
+      await touch('touchStart', x0, y);
+      for (let i = 1; i <= 6; i++) { await touch('touchMove', x0 + ((x1 - x0) * i) / 6, y); await page.waitForTimeout(16); }
+      await touch('touchEnd');
+    };
+    await G(page, () => { window.__game.player.invuln = 99; });
+    const before = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    await swipe(120, 300, 420);
+    await page.waitForTimeout(800);
+    const afterSwipe = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    check('mobile: swipe right changes lane', afterSwipe === Math.min(2, before + 1), `${before} → ${afterSwipe}`);
+    await touch('touchStart', 60, 420);
     await touch('touchEnd');
-  };
-  await G(page, () => { window.__game.player.invuln = 99; });
-  const before = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-  await swipe(120, 300, 420);
-  await page.waitForTimeout(800);
-  const afterSwipe = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-  check('mobile: swipe right changes lane', afterSwipe === Math.min(2, before + 1), `${before} → ${afterSwipe}`);
-  await touch('touchStart', 60, 420);
-  await touch('touchEnd');
-  await page.waitForTimeout(800);
-  const afterTap = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-  check('mobile: tap left side changes lane', afterTap === Math.max(0, afterSwipe - 1), `${afterSwipe} → ${afterTap}`);
+    await page.waitForTimeout(800);
+    const afterTap = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    check('mobile: tap left side changes lane', afterTap === Math.max(0, afterSwipe - 1), `${afterSwipe} → ${afterTap}`);
 
-  const nb = await page.locator('.nitro-btn').boundingBox();
-  await touch('touchStart', nb.x + nb.width / 2, nb.y + nb.height / 2);
-  await page.waitForTimeout(700);
-  const boosting = (await state(page)).boosting;
-  await page.screenshot({ path: `${OUT}/11-mobile-nitro.png` });
-  await touch('touchEnd');
-  await page.waitForTimeout(200);
-  const laneAfterNitro = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-  check('mobile: holding Nitro boosts (and is not read as a lane tap)', boosting && laneAfterNitro === afterTap);
-  const bb = await page.locator('.hold-btn.brake').boundingBox();
-  await touch('touchStart', bb.x + bb.width / 2, bb.y + bb.height / 2);
-  await page.waitForTimeout(500);
-  const braking = await G(page, () => window.__game.player.braking);
-  await touch('touchEnd');
-  check('mobile: holding Brake brakes', braking);
+    const nb = await page.locator('.nitro-btn').boundingBox();
+    await touch('touchStart', nb.x + nb.width / 2, nb.y + nb.height / 2);
+    await page.waitForTimeout(700);
+    const boosting = (await state(page)).boosting;
+    await page.screenshot({ path: `${OUT}/11-mobile-nitro.png` });
+    await touch('touchEnd');
+    await page.waitForTimeout(200);
+    const laneAfterNitro = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    check('mobile: holding Nitro boosts (and is not read as a lane tap)', boosting && laneAfterNitro === afterTap);
+    const bb = await page.locator('.hold-btn.brake').boundingBox();
+    await touch('touchStart', bb.x + bb.width / 2, bb.y + bb.height / 2);
+    await page.waitForTimeout(500);
+    const braking = await G(page, () => window.__game.player.braking);
+    await touch('touchEnd');
+    check('mobile: holding Brake brakes', braking);
 
-  // Layout: nothing overlapping between HUD blocks and touch buttons
-  const overlap = await page.evaluate(() => {
-    const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
-    const hits = [];
-    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
-      const [na, a] = els[i]; const [nb, b] = els[j];
-      if (a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits.push(`${na}×${nb}`);
-    }
-    return hits;
-  });
-  check('mobile: HUD and touch buttons do not overlap', overlap.length === 0, overlap.join(', '));
-  results.perf.mobile = await sample(page, 2500);
-  await ctx.close();
+    // Layout: nothing overlapping between HUD blocks and touch buttons
+    const overlap = await page.evaluate(() => {
+      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+      const hits = [];
+      for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+        const [na, a] = els[i]; const [nb, b] = els[j];
+        if (a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits.push(`${na}×${nb}`);
+      }
+      return hits;
+    });
+    check('mobile: HUD and touch buttons do not overlap', overlap.length === 0, overlap.join(', '));
+    results.perf.mobile = await sample(page, 2500);
+    await ctx.close();
 
-  const ctx2 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
-  const p2 = await ctx2.newPage();
-  await p2.goto(URL);
-  await waitReady(p2);
-  await p2.waitForTimeout(800);
-  await p2.screenshot({ path: `${OUT}/12-mobile-landscape-start.png` });
-  await p2.tap('button.primary.big');
-  await p2.waitForTimeout(2500);
-  await p2.screenshot({ path: `${OUT}/13-mobile-landscape-playing.png` });
-  const overlapL = await p2.evaluate(() => {
-    const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
-    const hits = [];
-    for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
-      const [na, a] = els[i]; const [nb, b] = els[j];
-      if (a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits.push(`${na}×${nb}`);
-    }
-    return hits;
-  });
-  check('mobile landscape: HUD and touch buttons do not overlap', overlapL.length === 0, overlapL.join(', '));
-  await ctx2.close();
-  check('no page errors (mobile)', errors.length === 0, errors.join(' / '));
+    const ctx2 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    const p2 = await ctx2.newPage();
+    await p2.goto(URL);
+    await waitReady(p2);
+    await p2.waitForTimeout(800);
+    await p2.screenshot({ path: `${OUT}/12-mobile-landscape-start.png` });
+    await p2.tap('button.primary.big');
+    await p2.waitForTimeout(2500);
+    await p2.screenshot({ path: `${OUT}/13-mobile-landscape-playing.png` });
+    const overlapL = await p2.evaluate(() => {
+      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+      const hits = [];
+      for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
+        const [na, a] = els[i]; const [nb, b] = els[j];
+        if (a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) hits.push(`${na}×${nb}`);
+      }
+      return hits;
+    });
+    check('mobile landscape: HUD and touch buttons do not overlap', overlapL.length === 0, overlapL.join(', '));
+    await ctx2.close();
+    check('no page errors (mobile)', errors.length === 0, errors.join(' / '));
+  }
+
+  fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
+  console.log(JSON.stringify(results.perf, null, 1));
+} finally {
+  await browser.close();
+  await server.close();
 }
 
-await browser.close();
-fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
-console.log(JSON.stringify(results.perf, null, 1));
+const checks = Object.values(results.checks);
+const failed = Object.entries(results.checks).filter(([, c]) => !c.ok).map(([name]) => name);
+console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
+if (failed.length) {
+  console.log('Failed:\n  ' + failed.join('\n  '));
+  process.exitCode = 1;
+}

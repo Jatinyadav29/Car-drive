@@ -11,21 +11,30 @@
 - [x] Read the codebase (source) and the earlier REA analysis of the live build (`REVERSE_ENGINEERING.md`)
 - [x] `docs/ARCHITECTURE.md`, `STACK.md`, `TODO.md`, `CHANGELOG.md`, `DECISIONS.md`, `CONFIG.md`, `GAMEPLAY.md`, `KNOWN_ISSUES.md`
 - [x] README: overview, features, controls, screenshots, links to the docs
-- [ ] Your approval, then commit
+- [x] Your approval, then commit
 
 ## M1 Foundation
-- [ ] **1.1** Clean up the folder structure and separate `engine/` from `ui/`
-  - [ ] Remove the `game` import from `state/store.ts`. Wire engine ↔ store in one place (`app/wiring.ts`).
-  - [ ] Move `ui/hooks.ts` formatters to `ui/format.ts`, and the `App.tsx` wiring hooks to `app/`.
-  - [ ] Add a lint rule or test that `engine/` never imports react, three, `scene/` or `ui/`.
-- [ ] **1.2** Central config files: `config/cars.ts`, `config/difficulty.ts`, `config/physics.ts` (plus scoring, traffic, camera, render, audio, input), with re-exports from `config/index.ts` (ADR-010)
-- [ ] **1.3** Game state machine and screen router
-  - [ ] Add `garage` to `Phase`. Write a transition table and one `transition()` function.
-  - [ ] Add a `ScreenRouter` component in place of the inline phase conditionals.
-  - [ ] Unit tests for allowed and denied transitions.
-- [ ] **1.4** Debug panel (`lil-gui`) and FPS counter, dev only
-  - [ ] Live-edit the key config values. Load it with a dynamic import behind `import.meta.env.DEV || ?debug`, so it never ships in the prod bundle.
-- [ ] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.
+- [x] **1.1** Clean up the folder structure and separate `engine/` from `ui/`
+  - [x] Remove the `game` import from `state/store.ts`. Wire engine ↔ store in one place (`app/wiring.ts`).
+  - [x] Move `ui/hooks.ts` formatters to `ui/format.ts`, and the `App.tsx` wiring hooks to `app/`.
+  - [x] Add a lint rule or test that `engine/` never imports react, three, `scene/` or `ui/` (`src/architecture.test.ts`, which also keeps `state/` off the engine singletons).
+- [x] **1.2** Central config files: `config/cars.ts`, `config/difficulty.ts`, `config/physics.ts` (plus scoring, traffic, camera, render, audio, input), with re-exports from `config/index.ts` (ADR-010)
+- [x] **1.3** Game state machine and screen router
+  - [x] Add `garage` to `Phase`. Write a transition table and one `transition()` function.
+  - [x] Add a `ScreenRouter` component in place of the inline phase conditionals.
+  - [x] Unit tests for allowed and denied transitions.
+  - [x] *(new)* Placeholder garage screen, `window.__store` under `?debug`, and 4 garage/menu checks in `verify.mjs`
+  - [ ] *(new)* A way into the garage from the start screen (with the showroom, 3.3)
+- [x] **1.4** Debug panel (`lil-gui`) and FPS counter, dev only
+  - [x] Live-edit the key config values. Load it with a dynamic import, so it never ships in the entry bundle. The flag is `?gui`, not `?debug`: `verify.mjs` runs every check with `?debug`, and the panel would cover the HUD it checks.
+  - [x] *(new)* Run cheats (endless lives, refill nitro, full lives, skip 1 km), "copy changed values" and reset
+  - [x] *(new)* Game keys are ignored while typing in a text field (`input.ts`)
+  - [x] *(new)* 5 dev-tools checks in `verify.mjs`
+- [x] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.
+  - [x] `npm run verify` builds, serves `dist/` with `vite preview` on a free port, finds a Chromium-based browser, and exits 1 on any failed check
+  - [x] `.github/workflows/ci.yml`: lint, unit tests, typecheck and build on every push and pull request
+  - [x] *(new)* Find and fix the `verify` flake (KNOWN_ISSUES M9): a focus race in the dev-tools check, plus a nitro check that was too tight
+  - [ ] *(new)* Run `verify` in CI. This needs a GPU-backed runner, or perf thresholds relaxed for SwiftShader (7.1 / 7.2)
 
 ## M2 Gear physics and handling
 - [ ] *(new)* **2.0** Make spawner fairness use `CarCapabilities` instead of `PLAYER` constants (ADR-008), plus tests

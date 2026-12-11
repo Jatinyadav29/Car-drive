@@ -920,3 +920,25 @@ kbd {
     opacity: 0.3;
   }
 }
+
+/* Dev tools (src/debug, task 1.4). Only present when the debug chunk is loaded. */
+.debug-fps {
+  position: fixed;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.65);
+  color: #9fe7a4;
+  font: 11px/1.4 ui-monospace, Menlo, monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+.debug-fps.slow {
+  color: #ff8a7a;
+}
+.debug-gui {
+  z-index: 1000;
+}

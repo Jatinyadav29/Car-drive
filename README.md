@@ -73,7 +73,7 @@ Measured on the same machine with the same scripts: Lighthouse 12, plus a headle
 | Game-over top speed | always "0 km/h" (bug) | real value |
 | Model author credited | ✗ | ✓ |
 
-The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through 28 checks: keyboard and touch controls, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
+The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through 37 checks: keyboard and touch controls, the garage and menu flow, the dev tools panel, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
 
 ## Stack
 
@@ -106,14 +106,16 @@ The engine (`src/engine/`) is plain TypeScript with no React or three.js. It own
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173  (add ?debug to expose window.__game)
+npm run dev          # http://localhost:5173 with the dev tools panel + FPS meter (?gui=0 hides them;
+                     # ?gui shows them on a build; ?debug exposes window.__game and window.__store)
 npm test             # engine tests
 npm run lint
 npm run build        # typecheck + production build to dist/
 npm run preview      # serve dist/ on :4173
 
 # end-to-end verification (needs a Chromium-based browser)
-CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm run verify
+npm run verify       # builds, serves dist/ itself, finds Chrome/Chromium/Brave/Edge
+                     # (or set CHROME_PATH); exits 1 on any failed check
 ```
 
 ### Deploying
@@ -128,7 +130,7 @@ npx gltf-transform optimize source.glb public/models/blue-train-v3.glb \
   --join false --flatten false --instance false --simplify false --palette false
 ```
 
-Then bump `ASSETS.carModel` and `ASSETS.carModelBytes` in `src/config.ts`.
+Then bump `ASSETS.carModel` and `ASSETS.carModelBytes` in `src/config/render.ts`.
 
 ## Credits
 

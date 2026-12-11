@@ -19,6 +19,10 @@ const GAME_KEYS = new Set<string>([
   ...CONTROLS.nitro,
 ]);
 
+/** Elements that take typed text: game keys are ignored while one has focus. */
+const TEXT_ENTRY =
+  'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"])';
+
 /**
  * Merges keyboard, swipe/tap gestures and on-screen hold buttons into one
  * InputState. Gestures are emitted as discrete lane actions.
@@ -72,6 +76,8 @@ export class InputController {
   attach(surface: HTMLElement) {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      // Typing into a text field (e.g. the dev panel) never drives the car.
+      if (target?.closest(TEXT_ENTRY)) return;
       const inControl = target?.closest('button, input, select, [role="slider"]');
       if (GAME_KEYS.has(e.code) && !inControl) e.preventDefault();
       this.usingTouch = false;

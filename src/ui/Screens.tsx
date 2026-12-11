@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useGameStore } from '../state/store';
-import { formatKm, formatKmh, formatScore, useIsTouch } from './hooks';
+import { formatKm, formatKmh, formatScore } from './format';
+import { useIsTouch } from './hooks';
 import { HomeIcon, PlayIcon, RestartIcon } from './icons';
 import { Settings } from './Settings';
 

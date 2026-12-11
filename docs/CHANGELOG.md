@@ -4,6 +4,51 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M1 task 1.5: self-contained verify, and CI
+- `npm run verify` builds, and `scripts/verify.mjs` serves `dist/` itself with Vite's `preview()` API on a free port, then stops it in a `finally` block. A `baseUrl` argument still tests an external server.
+  **Why:** it used to need `npm run preview` in another terminal, and could silently test a stale `dist/`.
+- The browser is found automatically: `CHROME_PATH`, then Chrome, Chromium, Brave, Edge (macOS, Linux, Windows paths), then Playwright's Chromium. Missing browsers and a missing `dist/` give clear errors.
+- `verify` prints `n/m checks passed`, lists the failures, and exits 1 if any check failed. Before, it always exited 0.
+- `results.json` has a new `diagnostics` section (phase, visibility and blur events per run), added to track down M9.
+- Fixed the M9 flake. In the dev-tools check, the key went to the lil-gui folder button, because the field was focused while its folder was still animating open. The game was right to pause: the key wasn't typed into a text field. Before the fix it failed in 5 of 6 isolated runs, and after it passed 6 of 6. The nitro check now fills the tank and waits up to 2.5 s for the boost, instead of a fixed 900 ms.
+- New `.github/workflows/ci.yml`: `npm ci`, lint, unit tests, typecheck and build on every push and pull request (Node 22, Ubuntu). The browser checks stay local because the runners have no GPU (M7).
+
+### M1 task 1.4: dev tools (config panel and FPS meter)
+- New `src/debug/` (lil-gui 0.21): a config panel with sliders for the values read every frame (`PLAYER`, `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `EFFECTS`, headlights), with speeds in km/h. It also has run cheats (endless lives, refill nitro, full lives, skip 1 km), **copy changed values** (JSON diff against the defaults) and **reset all**.
+  **Why:** M2 (gears and handling) is mostly tuning work. Editing live is faster than an edit-and-reload loop, and the diff makes it easy to put good values back into the config.
+- FPS meter: FPS, average and worst frame time, phase, km/h and difficulty level, at the bottom centre.
+- Loaded with a dynamic import, in `npm run dev` (unless `?gui=0`) or with `?gui` on a build. It is its own 9.6 KB gzip chunk that a normal visit never fetches. The entry chunk grew by 0.2 KB, for the loader.
+  The TODO planned the flag as `?debug`. It is `?gui` because `verify.mjs` runs every check with `?debug`, and the panel would cover the HUD those checks look at.
+- Fix: game keys are ignored while a text field has focus (`engine/input.ts`). Typing "p" into a panel field used to pause the game, and ArrowUp throttled.
+- New boundary test: only `main.tsx` reaches `src/debug`, and only `debug/` imports lil-gui (tests 26 → 27).
+- `verify.mjs`: 5 new checks (the chunk is not loaded without `?gui`, the panel and FPS meter show, an edit applies live, typing doesn't drive the game, no page errors): 37/37.
+
+### M1 task 1.3: state machine and screen router (ADR-011)
+- New `state/phase.ts`: the app `Phase` adds `garage`; `TRANSITIONS` lists every allowed change, and `transition()` applies it. Every store phase action goes through it, and a refused action changes nothing.
+  **Why:** phase rules were spread over the store and the input handler. The garage (M3) and the difficulty and mode screens (M5, M6) add phases, and need one table to extend.
+- The engine's phase type is now `SimPhase` (no `garage`). Behind the garage the engine keeps its menu attract mode.
+- New store action `toGarage`. Esc in the garage returns to the menu, and Enter starts a run.
+- `ui/ScreenRouter.tsx` and the `ui/routes.ts` table replace the inline `phase === …` checks in `App.tsx`.
+- `ui/Garage.tsx`: a placeholder garage screen (Drive / Menu). It isn't linked from the start screen yet (task 3.3).
+- Behaviour change: `toMenu` and `startRun` mid-run (`playing`) are now refused. Nothing in the UI called them.
+- `?debug` also exposes `window.__store`. `verify.mjs` has 4 new checks (garage open, Esc back, Enter drives, Menu from pause): 32/32 pass.
+- Tests 20 → 26: every allowed and denied transition, store actions (refusals, resume vs restart), and the garage wiring.
+
+### M1 task 1.2: config split by domain (ADR-010)
+- `src/config.ts` is now `src/config/{road,physics,scoring,difficulty,traffic,camera,render,audio,input,storage,units}.ts`, next to the existing `cars.ts`. `config/index.ts` re-exports all of them, so every `from '../config'` import is unchanged.
+  **Why:** M2 (gears), M3 (per-car stats) and M5 (difficulty presets) each grow one domain. Separate files keep those changes apart.
+- `kmh()` is now exported from `config/units.ts`.
+- New boundary test: `config/` imports only its own files.
+- No value changed and no behaviour change: same export list, same bundle sizes, `npm run verify` 28/28.
+
+### M1 task 1.1: engine and UI separation
+- `state/store.ts` no longer imports the `game` singleton. Its phase actions only change UI state, `startRun` bumps a new `runId`, and `finishRun` takes the run's stats as an argument.
+  **Why:** the store was the last place where UI state reached into the engine. Tests and the garage (1.3) need to drive the store without a live engine.
+- New `src/app/wiring.ts`: the one place that applies store phase changes to the engine and turns the engine's `gameOver` into `finishRun`. `src/app/useGameWiring.ts` holds the input and audio wiring hooks moved out of `App.tsx`.
+- Formatters moved from `ui/hooks.ts` to `ui/format.ts`.
+- New tests (12 → 19): `app/wiring.test.ts` (start, pause, resume, menu, restart from paused and over, gameOver → results, unwire) and `architecture.test.ts` (`engine/` never imports React, three.js, R3F, postprocessing, zustand, `scene/`, `ui/`, `state/` or `app/`; `state/` never imports `game`, `input` or `audio`).
+- No behaviour change: `npm run verify` passes 28/28.
+
 ### M3 prep: six car models optimised (tasks 3.0–3.2, partial)
 - `scripts/optimize-cars.mjs` (`npm run cars:optimize`) turns the raw Sketchfab GLBs in `public/models/cars/source/` (gitignored) into `public/models/cars/optimized/*.glb`: 89–98k triangles, 0.4–4.9 MB each, Draco + WebP 2K.
   **Why:** the raw files were 20–74 MB and 117k–2.5M triangles.
