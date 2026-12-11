@@ -59,7 +59,10 @@ export class Traffic {
   private section: Section = 'traffic';
   private rowsLeft = 0;
 
-  constructor(private readonly rng: Rng) {
+  private readonly rng: Rng;
+
+  constructor(rng: Rng) {
+    this.rng = rng;
     this.pool = Array.from({ length: TRAFFIC.maxObstacles }, (_, i) => blankObstacle(i));
     this.reset();
   }

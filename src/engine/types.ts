@@ -63,7 +63,7 @@ export interface RunStats {
 }
 
 export type GameEvent =
-  | { type: 'nearMiss'; points: number; combo: number; multiplier: number; side: -1 | 1 }
+  | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; side: -1 | 1 }
   | { type: 'hit'; livesLeft: number }
   | { type: 'comboEnd'; combo: number }
   | { type: 'gameOver' };

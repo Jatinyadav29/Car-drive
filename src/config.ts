@@ -81,6 +81,13 @@ export const SCORING = {
   nearMissPoints: 150,
   /** Lateral gap (m) between bodies that still counts as a near miss. */
   nearMissGap: 0.95,
+  /**
+   * A wider "close pass" (e.g. overtaking in the next lane) also feeds the
+   * combo, but only at speed and for fewer points.
+   */
+  closePassGap: 2.4,
+  closePassMinSpeed: 150 / 3.6,
+  closePassPointsFactor: 0.4,
   /** Multiplier gained per near miss in a combo. */
   comboStep: 0.25,
   maxMultiplier: 5,
@@ -150,6 +157,10 @@ export const TRAFFIC = {
   /** Cones in a work-zone row are spread along this length. */
   coneSpacing: 3.2,
   conesPerRow: 3,
+  /** Visual signal rates and body yaw while changing lanes. */
+  blinkHz: 2.2,
+  barrierFlashHz: 1.4,
+  laneChangeYaw: 0.09,
   paintColors: ['#b8322a', '#d8d2c4', '#24508f', '#d9a23a', '#4d5560', '#6e2b47', '#2d6b58', '#121418'],
 } as const;
 
@@ -199,7 +210,7 @@ export const WORLD = {
   /** Real headlight spot lights. */
   headlightIntensity: 60,
   headlightRange: 55,
-  moonColor: '#9fb6ff',
+  moonColor: '#dfe6ff',
 } as const;
 
 export type QualityTier = 'low' | 'medium' | 'high';
@@ -246,4 +257,97 @@ export const STORAGE_KEYS = {
 export const ASSETS = {
   carModel: '/models/blue-train-v2.glb',
   carModelBytes: 2_015_948,
+} as const;
+
+export const CONTROLS = {
+  left: ['ArrowLeft', 'KeyA'],
+  right: ['ArrowRight', 'KeyD'],
+  throttle: ['ArrowUp', 'KeyW'],
+  brake: ['ArrowDown', 'KeyS'],
+  nitro: ['Space', 'ShiftLeft', 'ShiftRight'],
+  /** Discrete lane hops (handy on keyboards too). */
+  laneLeft: ['KeyQ'],
+  laneRight: ['KeyE'],
+  pause: ['Escape', 'KeyP'],
+  mute: ['KeyM'],
+  camera: ['KeyC'],
+  confirm: ['Enter'],
+  restart: ['KeyR'],
+  /** Minimum swipe distance as a fraction of the screen width (px floor). */
+  swipeFraction: 0.07,
+  swipeMinPx: 28,
+  /** Max movement / duration for a touch to count as a tap. */
+  tapMaxPx: 14,
+  tapMaxMs: 260,
+} as const;
+
+/** Procedural texture layout (road markings are painted into one scrolling texture). */
+export const ROAD_TEXTURE = {
+  /** Metres of road covered by one texture tile. */
+  tileLength: 24,
+  dashLength: 6,
+  pixelsPerMeter: 24,
+  lineWidth: 0.16,
+  edgeLineInset: 0.5,
+  asphalt: '#15171c',
+  asphaltSpeckle: 2600,
+  lineColor: '#e9e4d6',
+  edgeColor: '#e8b64a',
+} as const;
+
+export const SCENERY = {
+  railHeight: 0.62,
+  railOffset: 0.55,
+  postHeight: 0.7,
+  /** Width of the light pool decal under each street lamp. */
+  lampPoolSize: 13,
+  lampPoolOpacity: 0.55,
+  lampArm: 2.2,
+  skylineRadius: 300,
+  skylineHeight: 42,
+  starCount: 900,
+  /** Hills silhouette ring. */
+  hillRadius: 240,
+} as const;
+
+export const CAR_VISUAL = {
+  /** The model is normalised to this width (m). */
+  width: 2.1,
+  wheelNames: [
+    { names: ['Wheel_FL_01', 'Wheel_FL.001'], spin: 1, front: true },
+    { names: ['Wheel_FR_02', 'Wheel_FR.001'], spin: -1, front: true },
+    { names: ['Wheel_BL_03', 'Wheel_BL.001'], spin: 1, front: false },
+    { names: ['Wheel_BR_04', 'Wheel_BR.001'], spin: -1, front: false },
+  ],
+  maxWheelSteer: 0.42,
+  pitchPerAccel: 0.006,
+  maxPitch: 0.05,
+  rollPerLateral: 0.012,
+  maxRoll: 0.08,
+  yawPerLateral: 0.018,
+  hitWobble: 0.12,
+  headlightX: 0.56,
+  headlightHeight: 0.42,
+  headlightAngle: 0.5,
+  headlightPenumbra: 0.6,
+  brakeLightIdle: 0.55,
+  brakeLightBraking: 2.2,
+  brakeLampX: 0.62,
+  brakeLampHeight: 0.3,
+  brakeLampSize: 0.32,
+  /** Soft moon-coloured fill so the black car reads at night. */
+  fillHeight: 3.2,
+  fillDistance: 1.5,
+  fillIntensity: 7,
+  nitroFlameLength: 1.1,
+  blobShadowScale: 1.5,
+} as const;
+
+export const MENU_CAMERA = {
+  orbitRadius: 7.5,
+  portraitRadiusBonus: 3,
+  height: 1.7,
+  orbitSpeed: 0.12,
+  lookHeight: 0.7,
+  follow: 2.2,
 } as const;

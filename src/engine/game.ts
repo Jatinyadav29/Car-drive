@@ -61,7 +61,7 @@ export class Game {
   /** Lane chosen by a swipe; null when steering manually. */
   laneTarget: number | null = null;
 
-  private rng: Rng;
+  private readonly rng: Rng;
   readonly traffic: Traffic;
   private listeners = new Set<Listener>();
 
@@ -91,8 +91,7 @@ export class Game {
     this.player.halfLength = halfLength;
   }
 
-  start(seed?: number) {
-    if (seed !== undefined) this.rng = createRng(seed);
+  start() {
     const { halfWidth, halfLength } = this.player;
     this.player = { ...freshPlayer(), halfWidth, halfLength, speed: this.player.speed };
     this.stats = freshStats();
@@ -258,22 +257,27 @@ export class Game {
       if (o.z > reachZ) {
         o.passed = true;
         const gap = dx - (p.halfWidth + o.halfWidth);
-        if (!o.hit && p.invuln <= 0 && gap < SCORING.nearMissGap) this.nearMiss(o);
+        if (o.hit || p.invuln > 0) continue;
+        if (gap < SCORING.nearMissGap) this.nearMiss(o, false);
+        else if (gap < SCORING.closePassGap && p.speed >= SCORING.closePassMinSpeed) this.nearMiss(o, true);
       }
     }
   }
 
-  private nearMiss(o: Obstacle) {
+  /** `close` is the wider, cheaper "close pass"; otherwise a true near miss. */
+  private nearMiss(o: Obstacle, close: boolean) {
     this.combo += 1;
     this.comboTimer = SCORING.comboWindow;
     this.multiplier = Math.min(SCORING.maxMultiplier, 1 + this.combo * SCORING.comboStep);
-    const points = Math.round(SCORING.nearMissPoints * this.multiplier);
+    const base = SCORING.nearMissPoints * (close ? SCORING.closePassPointsFactor : 1);
+    const points = Math.round(base * this.multiplier);
     this.stats.score += points;
     this.stats.nearMisses += 1;
     this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
-    this.player.nitro = Math.min(1, this.player.nitro + NITRO.nearMissRefill);
+    this.player.nitro = Math.min(1, this.player.nitro + NITRO.nearMissRefill * (close ? 0.5 : 1));
     this.emit({
       type: 'nearMiss',
+      close,
       points,
       combo: this.combo,
       multiplier: this.multiplier,

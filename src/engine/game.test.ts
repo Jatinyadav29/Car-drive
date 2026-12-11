@@ -177,6 +177,20 @@ describe('scoring and collisions', () => {
     expect(g.stats.score - before).toBeGreaterThanOrEqual(SCORING.nearMissPoints);
   });
 
+  it('counts a fast next-lane overtake as a cheaper close pass', () => {
+    const g = new Game(1);
+    g.start();
+    clearTraffic(g);
+    g.player.speed = SCORING.closePassMinSpeed + 5;
+    const events: { close: boolean; points: number }[] = [];
+    g.on((e) => e.type === 'nearMiss' && events.push(e));
+    const o = placeObstacle(g, { x: LANE_CENTERS[2], lane: 2, z: -20, halfWidth: 0.92 });
+    driveUntilPassed(g, o, { ...idle, throttle: true });
+    expect(events).toHaveLength(1);
+    expect(events[0].close).toBe(true);
+    expect(events[0].points).toBeLessThan(SCORING.nearMissPoints * g.multiplier);
+  });
+
   it('does not count wide passes as near misses', () => {
     const g = new Game(1);
     g.start();

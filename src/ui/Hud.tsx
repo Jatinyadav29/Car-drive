@@ -1,0 +1,164 @@
+import { useEffect, useRef } from 'react';
+import { LIVES, PLAYER, SCORING } from '../config';
+import { game } from '../engine/game';
+import { clamp } from '../engine/math';
+import { useGameStore } from '../state/store';
+import { formatKm, formatKmh, formatScore } from './hooks';
+import { MuteIcon, PauseIcon, SoundIcon } from './icons';
+
+const ARC_LENGTH = Math.PI * 52;
+
+/**
+ * Heads-up display. Values are written straight to the DOM every frame from
+ * the engine state, so the HUD never causes React re-renders during play.
+ */
+export function Hud() {
+  const muted = useGameStore((s) => s.settings.muted);
+  const best = useGameStore((s) => s.best.score);
+  const update = useGameStore((s) => s.updateSettings);
+  const pause = useGameStore((s) => s.pause);
+
+  const refs = {
+    score: useRef<HTMLSpanElement>(null),
+    mult: useRef<HTMLDivElement>(null),
+    multValue: useRef<HTMLSpanElement>(null),
+    comboBar: useRef<HTMLElement>(null),
+    speed: useRef<HTMLSpanElement>(null),
+    arc: useRef<SVGPathElement>(null),
+    dist: useRef<HTMLSpanElement>(null),
+    nitro: useRef<HTMLElement>(null),
+    nitroWrap: useRef<HTMLDivElement>(null),
+    lives: useRef<HTMLDivElement>(null),
+    flash: useRef<HTMLDivElement>(null),
+    popups: useRef<HTMLDivElement>(null),
+    speedlines: useRef<HTMLDivElement>(null),
+  };
+
+  useEffect(() => {
+    let raf = 0;
+    const last = { score: '', speed: '', dist: '', lives: -1, mult: '' };
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const p = game.player;
+      const score = formatScore(game.stats.score);
+      if (score !== last.score && refs.score.current) refs.score.current.textContent = last.score = score;
+      const speed = formatKmh(p.speed);
+      if (speed !== last.speed && refs.speed.current) refs.speed.current.textContent = last.speed = speed;
+      const dist = formatKm(game.stats.distance);
+      if (dist !== last.dist && refs.dist.current) refs.dist.current.textContent = last.dist = dist;
+
+      const frac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+      refs.arc.current?.setAttribute('stroke-dashoffset', String(ARC_LENGTH * (1 - frac)));
+      refs.arc.current?.classList.toggle('hot', p.boosting);
+      if (refs.nitro.current) refs.nitro.current.style.transform = `scaleX(${p.nitro})`;
+      refs.nitroWrap.current?.classList.toggle('hot', p.boosting);
+      refs.nitroWrap.current?.classList.toggle('full', p.nitro >= 0.999);
+
+      const mult = game.multiplier > 1 ? `×${game.multiplier.toFixed(2).replace(/\.?0+$/, '')}` : '';
+      if (mult !== last.mult) {
+        last.mult = mult;
+        if (refs.multValue.current) refs.multValue.current.textContent = mult;
+        refs.mult.current?.classList.toggle('active', mult !== '');
+        refs.mult.current?.classList.remove('bump');
+        void refs.mult.current?.offsetWidth;
+        if (mult) refs.mult.current?.classList.add('bump');
+      }
+      if (refs.comboBar.current) {
+        refs.comboBar.current.style.transform = `scaleX(${game.combo > 0 ? game.comboTimer / SCORING.comboWindow : 0})`;
+      }
+      if (p.lives !== last.lives && refs.lives.current) {
+        last.lives = p.lives;
+        refs.lives.current.querySelectorAll('i').forEach((el, i) => el.classList.toggle('lost', i >= p.lives));
+        refs.lives.current.setAttribute('aria-label', `${p.lives} of ${LIVES.max} lives left`);
+      }
+      refs.lives.current?.classList.toggle('shielded', p.invuln > 0);
+      if (refs.flash.current) refs.flash.current.style.opacity = String(p.flash * 0.6);
+      if (refs.speedlines.current) {
+        refs.speedlines.current.style.opacity = String(p.boosting ? 0.75 : clamp((frac - 0.6) * 1.5, 0, 0.4));
+      }
+    };
+    raf = requestAnimationFrame(tick);
+
+    // Floating "NEAR MISS" call-outs.
+    const off = game.on((e) => {
+      const host = refs.popups.current;
+      if (!host) return;
+      if (e.type === 'nearMiss' || e.type === 'hit') {
+        const el = document.createElement('div');
+        if (e.type === 'nearMiss') {
+          el.className = `popup ${e.side < 0 ? 'left' : 'right'}${e.close ? ' close' : ''}`;
+          el.innerHTML = `<b>${e.close ? 'CLOSE PASS' : 'NEAR MISS'}</b><span>+${e.points}</span>`;
+        } else {
+          el.className = 'popup hit';
+          el.innerHTML = e.livesLeft > 0 ? `<b>CONTACT</b><span>${e.livesLeft} left</span>` : '<b>WRECKED</b>';
+        }
+        el.addEventListener('animationend', () => el.remove());
+        host.appendChild(el);
+      }
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      off();
+    };
+    // Refs are stable for the component's lifetime.
+  }, []);
+
+  return (
+    <div className="hud">
+      <div className="speedlines" ref={refs.speedlines} />
+      <div className="hitflash" ref={refs.flash} />
+      <div className="popups" ref={refs.popups} aria-live="polite" />
+
+      <div className="hud-top">
+        <div className="score-block">
+          <span className="label">Score</span>
+          <span className="score" ref={refs.score}>
+            0
+          </span>
+          <span className="best">Best {formatScore(best)}</span>
+        </div>
+        <div className="multiplier" ref={refs.mult}>
+          <span ref={refs.multValue} />
+          <div className="combo-track">
+            <i ref={refs.comboBar} />
+          </div>
+        </div>
+        <div className="hud-actions">
+          <div className="lives" ref={refs.lives} role="img" aria-label={`${LIVES.max} lives left`}>
+            {Array.from({ length: LIVES.max }, (_, i) => (
+              <i key={i} />
+            ))}
+          </div>
+          <button type="button" className="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => update({ muted: !muted })}>
+            {muted ? <MuteIcon /> : <SoundIcon />}
+          </button>
+          <button type="button" className="icon-btn" aria-label="Pause" onClick={pause}>
+            <PauseIcon />
+          </button>
+        </div>
+      </div>
+
+      <div className="hud-bottom">
+        <div className="speedo">
+          <svg viewBox="0 0 140 80" aria-hidden="true">
+            <path d="M18 74 A52 52 0 0 1 122 74" className="arc-bg" />
+            <path ref={refs.arc} d="M18 74 A52 52 0 0 1 122 74" className="arc" strokeDasharray={`${ARC_LENGTH} ${ARC_LENGTH}`} />
+          </svg>
+          <div className="speed-readout">
+            <span ref={refs.speed}>0</span>
+            <em>km/h</em>
+          </div>
+          <div className="distance">
+            <span ref={refs.dist}>0.00</span> km
+          </div>
+        </div>
+        <div className="nitro" ref={refs.nitroWrap}>
+          <span className="label">Nitro</span>
+          <div className="nitro-track">
+            <i ref={refs.nitro} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

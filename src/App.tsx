@@ -1,122 +1,124 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { audio } from './engine/audio';
+import { game } from './engine/game';
+import { input, type InputAction } from './engine/input';
+import { useGameStore } from './state/store';
+import { useIsTouch } from './ui/hooks';
+import { Hud } from './ui/Hud';
+import { GameOver, PauseMenu, StartScreen } from './ui/Screens';
+import { TouchControls } from './ui/TouchControls';
 
-function App() {
-  const [count, setCount] = useState(0)
+// Three.js, R3F and post-processing live in this chunk, loaded after first paint.
+const GameCanvas = lazy(() => import('./scene/GameCanvas'));
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+function useGameWiring(surface: React.RefObject<HTMLDivElement | null>) {
+  const muted = useGameStore((s) => s.settings.muted);
 
-      <div className="ticks"></div>
+  // Input → actions.
+  useEffect(() => {
+    if (!surface.current) return;
+    const detach = input.attach(surface.current);
+    const offAction = input.onAction((action: InputAction) => {
+      const s = useGameStore.getState();
+      switch (action) {
+        case 'pause':
+          if (s.phase === 'playing' || s.phase === 'paused') s.togglePause();
+          break;
+        case 'mute':
+          s.updateSettings({ muted: !s.settings.muted });
+          break;
+        case 'camera':
+          s.updateSettings({ camera: s.settings.camera === 'chase' ? 'hood' : 'chase' });
+          break;
+        case 'confirm':
+          if (s.phase === 'menu' && s.sceneReady) s.startRun();
+          else if (s.phase === 'over') s.startRun();
+          else if (s.phase === 'paused') s.resume();
+          break;
+        case 'restart':
+          if (s.phase === 'over' || s.phase === 'paused') s.startRun();
+          break;
+        case 'laneLeft':
+          game.requestLane(-1);
+          break;
+        case 'laneRight':
+          game.requestLane(1);
+          break;
+      }
+    });
+    return () => {
+      offAction();
+      detach();
+    };
+  }, [surface]);
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+  // Audio: unlock on the first gesture, route game events, follow pause/visibility.
+  useEffect(() => {
+    const unlock = () => {
+      audio.unlock();
+      audio.setMuted(useGameStore.getState().settings.muted);
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    const offEvents = game.on((e) => audio.onEvent(e));
+    const offPhase = useGameStore.subscribe((s, prev) => {
+      if (s.phase === prev.phase) return;
+      if (s.phase === 'paused') audio.suspend();
+      else if (!document.hidden) audio.resume();
+      if (s.phase !== 'playing') input.clear();
+    });
+    const onVisibility = () => {
+      if (document.hidden) {
+        useGameStore.getState().pause();
+        audio.suspend();
+        input.clear();
+      } else if (useGameStore.getState().phase !== 'paused') {
+        audio.resume();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      document.removeEventListener('visibilitychange', onVisibility);
+      offEvents();
+      offPhase();
+    };
+  }, []);
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+  useEffect(() => audio.setMuted(muted), [muted]);
 }
 
-export default App
+export default function App() {
+  const phase = useGameStore((s) => s.phase);
+  const touch = useIsTouch();
+  const surface = useRef<HTMLDivElement>(null);
+  const [mountScene, setMountScene] = useState(false);
+  useGameWiring(surface);
+
+  // Let the start screen paint before pulling in the 3D engine.
+  useEffect(() => {
+    const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 120));
+    const id = ric(() => setMountScene(true));
+    return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
+  }, []);
+
+  const inRun = phase === 'playing' || phase === 'paused' || phase === 'over';
+
+  return (
+    <div className={`app phase-${phase}`} ref={surface}>
+      <div className="canvas-host">
+        {mountScene && (
+          <Suspense fallback={null}>
+            <GameCanvas />
+          </Suspense>
+        )}
+      </div>
+      {inRun && <Hud />}
+      {phase === 'playing' && touch && <TouchControls />}
+      {phase === 'menu' && <StartScreen />}
+      {phase === 'paused' && <PauseMenu />}
+      {phase === 'over' && <GameOver />}
+    </div>
+  );
+}
