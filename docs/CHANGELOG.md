@@ -4,6 +4,14 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M1 task 1.1: engine and UI separation
+- `state/store.ts` no longer imports the `game` singleton. Its phase actions only change UI state, `startRun` bumps a new `runId`, and `finishRun` takes the run's stats as an argument.
+  **Why:** the store was the last place where UI state reached into the engine. Tests and the garage (1.3) need to drive the store without a live engine.
+- New `src/app/wiring.ts`: the one place that applies store phase changes to the engine and turns the engine's `gameOver` into `finishRun`. `src/app/useGameWiring.ts` holds the input and audio wiring hooks moved out of `App.tsx`.
+- Formatters moved from `ui/hooks.ts` to `ui/format.ts`.
+- New tests (12 → 19): `app/wiring.test.ts` (start, pause, resume, menu, restart from paused and over, gameOver → results, unwire) and `architecture.test.ts` (`engine/` never imports React, three.js, R3F, postprocessing, zustand, `scene/`, `ui/`, `state/` or `app/`; `state/` never imports `game`, `input` or `audio`).
+- No behaviour change: `npm run verify` passes 28/28.
+
 ### M3 prep: six car models optimised (tasks 3.0–3.2, partial)
 - `scripts/optimize-cars.mjs` (`npm run cars:optimize`) turns the raw Sketchfab GLBs in `public/models/cars/source/` (gitignored) into `public/models/cars/optimized/*.glb`: 89–98k triangles, 0.4–4.9 MB each, Draco + WebP 2K.
   **Why:** the raw files were 20–74 MB and 117k–2.5M triangles.

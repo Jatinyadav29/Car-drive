@@ -11,13 +11,13 @@
 - [x] Read the codebase (source) and the earlier REA analysis of the live build (`REVERSE_ENGINEERING.md`)
 - [x] `docs/ARCHITECTURE.md`, `STACK.md`, `TODO.md`, `CHANGELOG.md`, `DECISIONS.md`, `CONFIG.md`, `GAMEPLAY.md`, `KNOWN_ISSUES.md`
 - [x] README: overview, features, controls, screenshots, links to the docs
-- [ ] Your approval, then commit
+- [x] Your approval, then commit
 
 ## M1 Foundation
-- [ ] **1.1** Clean up the folder structure and separate `engine/` from `ui/`
-  - [ ] Remove the `game` import from `state/store.ts`. Wire engine ↔ store in one place (`app/wiring.ts`).
-  - [ ] Move `ui/hooks.ts` formatters to `ui/format.ts`, and the `App.tsx` wiring hooks to `app/`.
-  - [ ] Add a lint rule or test that `engine/` never imports react, three, `scene/` or `ui/`.
+- [x] **1.1** Clean up the folder structure and separate `engine/` from `ui/`
+  - [x] Remove the `game` import from `state/store.ts`. Wire engine ↔ store in one place (`app/wiring.ts`).
+  - [x] Move `ui/hooks.ts` formatters to `ui/format.ts`, and the `App.tsx` wiring hooks to `app/`.
+  - [x] Add a lint rule or test that `engine/` never imports react, three, `scene/` or `ui/` (`src/architecture.test.ts`, which also keeps `state/` off the engine singletons).
 - [ ] **1.2** Central config files: `config/cars.ts`, `config/difficulty.ts`, `config/physics.ts` (plus scoring, traffic, camera, render, audio, input), with re-exports from `config/index.ts` (ADR-010)
 - [ ] **1.3** Game state machine and screen router
   - [ ] Add `garage` to `Phase`. Write a transition table and one `transition()` function.

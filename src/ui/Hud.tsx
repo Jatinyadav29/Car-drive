@@ -3,7 +3,7 @@ import { LIVES, PLAYER, SCORING } from '../config';
 import { game } from '../engine/game';
 import { clamp } from '../engine/math';
 import { useGameStore } from '../state/store';
-import { formatKm, formatKmh, formatScore } from './hooks';
+import { formatKm, formatKmh, formatScore } from './format';
 import { MuteIcon, PauseIcon, SoundIcon } from './icons';
 
 const ARC_LENGTH = Math.PI * 52;

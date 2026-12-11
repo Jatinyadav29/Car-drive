@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { STORAGE_KEYS, type QualityTier } from '../config';
-import { game } from '../engine/game';
 import { loadJSON, saveJSON } from '../engine/storage';
 import type { Phase, RunStats } from '../engine/types';
 
@@ -54,12 +53,14 @@ interface AppState {
   sceneReady: boolean;
   loadError: string | null;
   autoTier: QualityTier;
+  /** Bumped by every startRun, so the wiring can tell a restart from a resume. */
+  runId: number;
 
   startRun: () => void;
   pause: () => void;
   resume: () => void;
   togglePause: () => void;
-  finishRun: () => void;
+  finishRun: (run: RunStats) => void;
   toMenu: () => void;
   updateSettings: (patch: Partial<Settings>) => void;
   setLoadProgress: (p: number) => void;
@@ -78,24 +79,19 @@ export const useGameStore = create<AppState>((set, get) => ({
   sceneReady: false,
   loadError: null,
   autoTier: detectTier(),
+  runId: 0,
 
-  startRun: () => {
-    game.start();
-    set({ phase: 'playing', lastRun: null, newBest: false });
-  },
+  // Phase actions only change UI state. app/wiring.ts applies them to the engine.
+  startRun: () => set({ phase: 'playing', runId: get().runId + 1, lastRun: null, newBest: false }),
   pause: () => {
-    if (get().phase !== 'playing') return;
-    game.pause();
-    set({ phase: 'paused' });
+    if (get().phase === 'playing') set({ phase: 'paused' });
   },
   resume: () => {
-    if (get().phase !== 'paused') return;
-    game.resume();
-    set({ phase: 'playing' });
+    if (get().phase === 'paused') set({ phase: 'playing' });
   },
   togglePause: () => (get().phase === 'paused' ? get().resume() : get().pause()),
-  finishRun: () => {
-    const run = { ...game.stats, score: Math.round(game.stats.score) };
+  finishRun: (stats) => {
+    const run = { ...stats, score: Math.round(stats.score) };
     const prev = get().best;
     const newBest = run.score > prev.score;
     const best: BestRecord = {
@@ -107,10 +103,7 @@ export const useGameStore = create<AppState>((set, get) => ({
     saveJSON(STORAGE_KEYS.best, best);
     set({ phase: 'over', lastRun: run, best, newBest });
   },
-  toMenu: () => {
-    game.toMenu();
-    set({ phase: 'menu' });
-  },
+  toMenu: () => set({ phase: 'menu' }),
   updateSettings: (patch) => {
     const settings = { ...get().settings, ...patch };
     saveJSON(STORAGE_KEYS.settings, settings);
@@ -130,7 +123,3 @@ export const useGameStore = create<AppState>((set, get) => ({
 export const selectTier = (s: AppState): QualityTier =>
   s.settings.quality === 'auto' ? s.autoTier : s.settings.quality;
 
-// The engine reports the end of a run; the store turns it into UI state.
-game.on((event) => {
-  if (event.type === 'gameOver') useGameStore.getState().finishRun();
-});

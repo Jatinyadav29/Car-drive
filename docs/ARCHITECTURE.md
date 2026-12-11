@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0, commit `3b921a0`). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1 task 1.1). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -26,7 +26,12 @@ scripts/optimize-cars.mjs   car GLB pipeline (npm run cars:optimize)
   favicon.svg, og.jpg, manifest.webmanifest, robots.txt
 src/
   main.tsx              fonts, React root, ?debug hook (window.__game)
-  App.tsx               app shell: input/audio wiring, lazy 3D chunk, screen switch
+  App.tsx               app shell: lazy 3D chunk, screen switch
+  app/
+    wiring.ts           engine ↔ store: phase actions → game.*, gameOver → finishRun
+    useGameWiring.ts    mounts wiring.ts, input → actions, audio unlock/events/visibility
+    wiring.test.ts      Vitest: store phase actions ↔ engine, gameOver → results
+  architecture.test.ts  Vitest: module boundaries (engine/ framework-free, state/ off the singletons)
   config.ts             every tunable (see CONFIG.md)
   config/cars.ts        selectable cars: model, size, wheels, credit
   garage/preview.ts     dev-only car preview (plain three.js)
@@ -61,13 +66,14 @@ src/
     Screens.tsx         StartScreen, PauseMenu, GameOver
     Settings.tsx        quality, camera, reduced motion, mute
     TouchControls.tsx   hold buttons (Nitro, Brake) for touch
-    hooks.ts            useMediaQuery/useIsTouch, number formatters
+    hooks.ts            useMediaQuery/useIsTouch
+    format.ts           score, km and km/h formatters
     icons.tsx           inline SVG icons
 scripts/verify.mjs      Playwright end-to-end check (28 checks + perf sampling)
 docs/                   these docs; before/ and after/ screenshots and measurements
 ```
 
-Today `engine/` and `ui/` are already separate. Task 1.1 adds `src/config/` (split config) and a screen router, and removes the remaining coupling: `state/store.ts` imports the `game` singleton directly.
+`engine/` never imports React, three.js, R3F, postprocessing, zustand, `scene/`, `ui/`, `state/` or `app/`, and `state/` never imports the engine singletons. `src/architecture.test.ts` enforces both. The engine and the store meet only in `app/wiring.ts`. Task 1.2 splits `config.ts` into `src/config/`, and task 1.3 adds a screen router.
 
 ## Game loop
 
@@ -93,7 +99,7 @@ There is one loop, driven by react-three-fiber's `useFrame`:
 
 ## State machine
 
-The `Phase` type is in `engine/types.ts`. It is mirrored in `useGameStore.phase`, and the two are kept in sync by the store actions.
+The `Phase` type is in `engine/types.ts`. It is mirrored in `useGameStore.phase`, and `app/wiring.ts` keeps the two in sync.
 
 ```mermaid
 stateDiagram-v2
@@ -118,8 +124,10 @@ stateDiagram-v2
 The planned flow is **menu → garage → playing → paused → game over**. `garage` is not built yet *(planned, tasks 1.3 and 3.3)*. Task 1.3 also replaces the inline `phase === …` checks in `App.tsx` with a screen router.
 
 **Who changes the phase:**
-- UI actions call store actions (`startRun`, `pause`, `resume`, `toMenu`). Each one calls the matching `game.*` method first and then sets `phase`.
-- The engine ends a run by itself (`hit` → `phase = 'over'` → emits `gameOver`). The store listens and calls `finishRun()`, which saves the best record and sets `phase: 'over'`.
+- UI actions call store actions (`startRun`, `pause`, `resume`, `toMenu`), which only change store state. `startRun` also bumps `runId`, so a restart from `paused` is told apart from a resume.
+- `app/wiring.ts` subscribes to the store and applies each change to the engine (`runId` changed → `game.start()`, `paused` → `game.pause()`, `paused → playing` → `game.resume()`, `menu` → `game.toMenu()`). zustand notifies synchronously, so the engine has switched before React renders the new phase.
+- The engine ends a run by itself (`hit` → `phase = 'over'` → emits `gameOver`). The wiring calls `finishRun(game.stats)`, which saves the best record and sets `phase: 'over'`.
+- `src/app/wiring.test.ts` covers each of these with a fresh `Game`.
 
 ## Car controller
 
@@ -185,7 +193,8 @@ M2 ties the engine sound to RPM and adds shift and backfire sounds *(planned, ta
 ```mermaid
 flowchart LR
   subgraph Entry
-    Main[main.tsx] --> App[App.tsx<br/>wiring · screen switch]
+    Main[main.tsx] --> App[App.tsx<br/>screen switch]
+    App --> Wiring[app/useGameWiring.ts<br/>app/wiring.ts]
   end
 
   subgraph Engine["src/engine (framework-free)"]
@@ -216,8 +225,9 @@ flowchart LR
     Touch[TouchControls.tsx]
   end
 
-  App --> Input
-  App --> Audio
+  Wiring --> Input
+  Wiring --> Audio
+  Wiring <--> Store
   App --> Store
   App -- React.lazy --> Canvas
   App --> Hud & Screens & Touch
@@ -227,9 +237,9 @@ flowchart LR
   Input -. sample .-> Canvas
   Game --> Traffic --> Diff
   Game -- events --> Audio
-  Game -- gameOver --> Store
+  Game -- gameOver --> Wiring
   Store --> Storage
-  Store -- start/pause/resume/toMenu --> Game
+  Wiring -- start/pause/resume/toMenu --> Game
 
   Game -. read per frame .-> Car & TrafficView & World & Cam & FX & Hud
   Store --> Screens & Canvas

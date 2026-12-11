@@ -23,7 +23,7 @@ There is no physics library, no drei and no icon library. All three were dropped
 | `vite` | 8.4.2 (`^8.4.0`) | Dev server and production bundler. Splits the lazy `GameCanvas` chunk. |
 | `@vitejs/plugin-react` | 6.3.1 (`^6.3.0`) | React Fast Refresh and the JSX transform. |
 | `typescript` | 7.0.2 (`~7.0.2`) | Type checking (`tsc -b`). `erasableSyntaxOnly`, `verbatimModuleSyntax`, `noUnusedLocals` and `noUnusedParameters` are on. |
-| `vitest` | 5.1.2 (`^5.1.2`) | Unit tests for the engine (`src/engine/game.test.ts`). |
+| `vitest` | 5.1.2 (`^5.1.2`) | Unit tests: the engine (`engine/game.test.ts`), the engine ↔ store wiring (`app/wiring.test.ts`) and module boundaries (`architecture.test.ts`). |
 | `oxlint` | 1.97.0 (`^1.94.0`) | Fast linter with the react, typescript and oxc plugins (`.oxlintrc.json`). |
 | `playwright-core` | 1.66.0 (`^1.66.0`) | Drives a local Chromium-based browser in `scripts/verify.mjs`. No browsers are bundled. |
 | `@gltf-transform/cli` | 4.5.1 (`^4.5.1`) | One-off GLB compression (meshopt plus WebP). |
@@ -42,7 +42,7 @@ There is no physics library, no drei and no icon library. All three were dropped
 | `dev` | `vite` | http://localhost:5173. Add `?debug` to expose `window.__game`. |
 | `build` | `tsc -b && vite build` | Typecheck, then build to `dist/`. |
 | `preview` | `vite preview` | Serves `dist/` on :4173 (the target for `verify`). |
-| `test` | `vitest run` | 12 engine tests. |
+| `test` | `vitest run` | 19 tests (12 engine, 4 wiring, 3 module boundaries). |
 | `lint` | `oxlint src` | |
 | `typecheck` | `tsc -b` | |
 | `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 28 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |

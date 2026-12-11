@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Game } from '../engine/game';
+import { useGameStore } from '../state/store';
+import { wireEngineToStore } from './wiring';
+
+describe('engine ↔ store wiring', () => {
+  let game: Game;
+  let unwire: () => void;
+  const store = useGameStore;
+  const initial = store.getState();
+
+  beforeEach(() => {
+    store.setState(initial, true);
+    game = new Game(1);
+    unwire = wireEngineToStore(game, store);
+  });
+  afterEach(() => unwire());
+
+  it('applies store phase actions to the engine', () => {
+    store.getState().startRun();
+    expect(game.phase).toBe('playing');
+    store.getState().pause();
+    expect(game.phase).toBe('paused');
+    store.getState().resume();
+    expect(game.phase).toBe('playing');
+    store.getState().toMenu();
+    expect(game.phase).toBe('menu');
+  });
+
+  it('restarts the engine on startRun from paused and from over', () => {
+    store.getState().startRun();
+    game.stats.distance = 500;
+    store.getState().pause();
+    store.getState().startRun();
+    expect(game.phase).toBe('playing');
+    expect(game.stats.distance).toBe(0);
+
+    game.stats.distance = 300;
+    store.getState().finishRun(game.stats);
+    store.getState().startRun();
+    expect(game.stats.distance).toBe(0);
+  });
+
+  it('turns the engine gameOver event into finishRun', () => {
+    store.getState().startRun();
+    game.stats.score = 1234.4;
+    game.player.lives = 1;
+    game.player.invuln = 0;
+    // Drive until the engine ends the run by itself (straight ahead, no input).
+    const idle = { steer: 0, throttle: false, brake: false, nitro: false };
+    for (let i = 0; i < 20000 && game.phase === 'playing'; i++) game.step(1 / 60, idle);
+    expect(game.phase).toBe('over');
+    const s = store.getState();
+    expect(s.phase).toBe('over');
+    expect(s.lastRun?.score).toBe(Math.round(game.stats.score));
+  });
+
+  it('stops applying changes once unwired', () => {
+    unwire();
+    store.getState().startRun();
+    expect(game.phase).toBe('menu');
+  });
+});
