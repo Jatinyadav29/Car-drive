@@ -70,7 +70,7 @@ async function waitReady(page) {
 }
 
 /** Simple autopilot via Q/E lane hops: picks the lane with the most room. */
-async function autopilot(page, ms, { nitro = false } = {}) {
+async function autopilot(page, ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     const dir = await G(page, () => {
@@ -149,7 +149,6 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   const s2 = await state(page);
   const ev = await G(page, () => window.__events);
   check('near misses register and build a combo', ev.includes('nearMiss'), `${s2.nearMisses} near misses, score ${Math.round(s2.score)}`);
-  const popupShot = await page.evaluate(() => !!document.querySelector('.popup'));
   await page.screenshot({ path: `${OUT}/04-near-miss.png` });
 
   // Pause / resume with Escape
