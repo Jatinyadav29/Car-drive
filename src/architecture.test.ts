@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
  *   never reaches up into scene/, ui/, state/ or app/.
  * - state/ holds UI state only: it never imports the engine singletons (game, input, audio).
  *   app/wiring.ts connects the two.
+ * - config/ is plain data: it imports only its own files (ADR-010).
  */
 const SRC = import.meta.dirname;
 
@@ -46,6 +47,10 @@ describe('module boundaries', () => {
     const banned =
       /^(react|react-dom|three|@react-three\/|postprocessing|zustand)(\/|$)|^\.\.\/(scene|ui|state|app)(\/|$)/;
     expect(violations('engine', banned)).toEqual([]);
+  });
+
+  it('config/ imports only other config files', () => {
+    expect(violations('config', /^(?!\.\/)/)).toEqual([]);
   });
 
   it('state/ never imports the engine singletons', () => {

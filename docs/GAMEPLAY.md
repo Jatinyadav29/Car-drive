@@ -1,6 +1,6 @@
 # Gameplay
 
-This is the current behaviour (v2.0.0). Numbers come from `src/config.ts`. See [CONFIG.md](CONFIG.md) for the ranges.
+This is the current behaviour (v2.0.0). Numbers come from `src/config/`. See [CONFIG.md](CONFIG.md) for the ranges.
 
 ## Goal
 

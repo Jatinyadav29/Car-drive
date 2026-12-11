@@ -1,12 +1,29 @@
 # Config reference
 
-Every tunable lives in `src/config.ts` *(task 1.2 splits it into `src/config/cars.ts`, `difficulty.ts`, `physics.ts` and the rest; keep this file in step)*.
+Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from `src/config` (the `index.ts` re-exports every file); edit values in the file named in each section heading.
+
+| File | Holds |
+|---|---|
+| `units.ts` | `kmh()` (km/h → m/s) |
+| `road.ts` | `ROAD`, `ROAD_HALF_WIDTH`, `LANE_CENTERS` |
+| `physics.ts` | `PLAYER`, `NITRO` |
+| `scoring.ts` | `LIVES`, `SCORING` |
+| `difficulty.ts` | `DIFFICULTY` (the logic stays in `engine/difficulty.ts`) |
+| `traffic.ts` | `ObstacleKind`, `OBSTACLES`, `TRAFFIC` |
+| `camera.ts` | `CAMERA`, `MENU_CAMERA` |
+| `render.ts` | `EFFECTS`, `WORLD`, `QUALITY`, `PERFORMANCE`, `ROAD_TEXTURE`, `SCENERY`, `CAR_VISUAL`, `ASSETS` |
+| `audio.ts` | `AUDIO` |
+| `input.ts` | `CONTROLS` |
+| `storage.ts` | `STORAGE_KEYS` |
+| `cars.ts` | `CARS`, `getCar` (selectable cars, task 3.1) |
+
+Config files import only each other (`src/architecture.test.ts` checks this).
 
 **Units:** metres, seconds and m/s. The config writes speeds with `kmh(x)`, which is x / 3.6. **Safe range** means values that keep the game playable and the spawner's guarantees valid. Going outside it is possible but needs a playtest, and a `npm test` run for anything that touches spawning or speed.
 
 ⚠️ marks values that other systems depend on. Change them together.
 
-## Car stats and physics (`PLAYER`)
+## Car stats and physics (`PLAYER`, `physics.ts`)
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -27,7 +44,7 @@ Every tunable lives in `src/config.ts` *(task 1.2 splits it into `src/config/car
 | `hitboxScale` | 0.86 | Hitbox width as a fraction of the visual width. | 0.75–1.0 |
 | `attractWeave` / `attractWeaveHz` | 1.4 m / 0.05 Hz | Menu weave. | 0–3 / 0.02–0.2 |
 
-## Nitro (`NITRO`)
+## Nitro (`NITRO`, `physics.ts`)
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -36,7 +53,7 @@ Every tunable lives in `src/config.ts` *(task 1.2 splits it into `src/config/car
 | `nearMissRefill` / `closePassRefill` | 0.10 / 0.05 | Refill per near miss / close pass. | 0–0.3 |
 | `minToStart` | 0.08 | Charge needed to start a boost (prevents flicker). | 0.02–0.2 |
 
-## Lives and damage (`LIVES`)
+## Lives and damage (`LIVES`, `scoring.ts`)
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -45,7 +62,7 @@ Every tunable lives in `src/config.ts` *(task 1.2 splits it into `src/config/car
 | `hitSpeedFactor` | 0.55 | Speed multiplier on a hit (floored at brake speed). | 0.3–0.9 |
 | `knockbackSpeed` | 7 m/s | Sideways push away from the obstacle. | 3–12 |
 
-## Scoring and combo (`SCORING`)
+## Scoring and combo (`SCORING`, `scoring.ts`)
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -59,7 +76,7 @@ Every tunable lives in `src/config.ts` *(task 1.2 splits it into `src/config/car
 | `maxMultiplier` | 5 | Multiplier cap. | 2–10 |
 | `comboWindow` | 4 s | Time allowed between passes before the combo ends. | 2–8 |
 
-## Difficulty ramp (`DIFFICULTY`)
+## Difficulty ramp (`DIFFICULTY`, `difficulty.ts`)
 
 The ramp uses `level = smoothstep(distance / rampDistance)`. Each pair interpolates from Start (level 0) to End (level 1). *(Task 5.1 adds Easy/Normal/Hard/Insane presets that scale these.)*
 
@@ -75,7 +92,7 @@ The ramp uses `level = smoothstep(distance / rampDistance)`. Each pair interpola
 | `sectionRowsMin` / `Max` | 6 / 11 | Rows per traffic section (work zones get half). | 3–20 |
 | `graceDistance` | 140 m | Empty road before the first row. | 60–300 |
 
-## Obstacles (`OBSTACLES`, `TRAFFIC`)
+## Obstacles (`OBSTACLES`, `TRAFFIC`, `traffic.ts`)
 
 | Kind | halfWidth × halfLength | Moving | Weight |
 |---|---|---|---|
@@ -99,7 +116,7 @@ Keep `halfWidth` under 1.4, so a car in the next lane is still passable. These s
 | `blinkHz` / `barrierFlashHz` / `laneChangeYaw` | 2.2 / 1.4 / 0.09 | Visual signal rates and body yaw. | Visual only |
 | `paintColors` | 8 colours | Traffic paint palette. | Any |
 
-## Road (`ROAD`, `ROAD_TEXTURE`)
+## Road (`ROAD` in `road.ts`, `ROAD_TEXTURE` in `render.ts`)
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -109,7 +126,7 @@ Keep `halfWidth` under 1.4, so a car in the next lane is still passable. These s
 | `viewAhead` / `viewBehind` | 230 / 30 m | World strip kept around the car (spawn horizon). | 150–350 / 20–50 |
 | `ROAD_TEXTURE.*` | tile 24 m, dash 6 m, 24 px/m … | Procedural road texture layout and colours. | Visual only |
 
-## Camera (`CAMERA`, `MENU_CAMERA`)
+## Camera (`CAMERA`, `MENU_CAMERA`, `camera.ts`)
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -123,7 +140,7 @@ Keep `halfWidth` under 1.4, so a car in the next lane is still passable. These s
 | `steerRoll` / `shakeAmount` / `shakeDecay` / `speedJitter` | 0.035 / 0.2 / 1.4 / 0.012 | Camera roll, hit shake and road vibration. | Keep shake ≤ 0.4 |
 | `MENU_CAMERA.*` | radius 7.5, speed 0.12 rad/s … | Start-screen orbit. | Visual only |
 
-## Effects and world (`EFFECTS`, `WORLD`, `SCENERY`, `CAR_VISUAL`)
+## Effects and world (`EFFECTS`, `WORLD`, `SCENERY`, `CAR_VISUAL`, `render.ts`)
 
 These are visual-only, so any value is safe gameplay-wise. The ones with a cost:
 
@@ -142,7 +159,7 @@ These are visual-only, so any value is safe gameplay-wise. The ones with a cost:
 | `CAR_VISUAL.wheelNames` ⚠️ | bone names | Must match the GLB's node names, or the wheels won't spin or steer. |
 | `CAR_VISUAL.maxPitch` / `maxRoll` | 0.05 / 0.08 rad | Body motion limits. |
 
-## Quality and performance (`QUALITY`, `PERFORMANCE`)
+## Quality and performance (`QUALITY`, `PERFORMANCE`, `render.ts`)
 
 | Tier | DPR | Bloom | Motion blur | Streaks | Trees | MSAA |
 |---|---|---|---|---|---|---|
@@ -157,7 +174,7 @@ These are visual-only, so any value is safe gameplay-wise. The ones with a cost:
 | `warmupSeconds` | 2 s | Ignore frames after a (re)start. | 1–4 |
 | `maxFrameDelta` | 1/20 s | Clamp on the simulation `dt`. Larger values let fast cars tunnel through obstacles. | 1/60–1/15 |
 
-## Audio (`AUDIO`)
+## Audio (`AUDIO`, `audio.ts`)
 
 | Key | Value | What it does |
 |---|---|---|
@@ -170,7 +187,7 @@ These are visual-only, so any value is safe gameplay-wise. The ones with a cost:
 
 Keep the sum of the gains well under 1. A compressor (−14 dB, 4:1) catches peaks.
 
-## Input (`CONTROLS`)
+## Input (`CONTROLS`, `input.ts`)
 
 Key bindings use `KeyboardEvent.code` arrays. Gesture thresholds:
 
@@ -179,7 +196,7 @@ Key bindings use `KeyboardEvent.code` arrays. Gesture thresholds:
 | `swipeFraction` / `swipeMinPx` | 7% of width / 28 px | 4–15% / 16–60 |
 | `tapMaxPx` / `tapMaxMs` | 14 px / 260 ms | 8–24 / 150–400 |
 
-## Storage and assets
+## Storage and assets (`STORAGE_KEYS` in `storage.ts`, `ASSETS` in `render.ts`)
 
 | Key | Value | Notes |
 |---|---|---|

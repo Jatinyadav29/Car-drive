@@ -42,7 +42,7 @@ There is no physics library, no drei and no icon library. All three were dropped
 | `dev` | `vite` | http://localhost:5173. Add `?debug` to expose `window.__game`. |
 | `build` | `tsc -b && vite build` | Typecheck, then build to `dist/`. |
 | `preview` | `vite preview` | Serves `dist/` on :4173 (the target for `verify`). |
-| `test` | `vitest run` | 19 tests (12 engine, 4 wiring, 3 module boundaries). |
+| `test` | `vitest run` | 20 tests (12 engine, 4 wiring, 4 module boundaries). |
 | `lint` | `oxlint src` | |
 | `typecheck` | `tsc -b` | |
 | `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 28 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
@@ -90,6 +90,6 @@ If env vars are added later (for example `VITE_*` for a leaderboard), list them 
     --compress meshopt --texture-compress webp --texture-size 1024 \
     --join false --flatten false --instance false --simplify false --palette false
   ```
-  After compressing, bump `ASSETS.carModel` and `ASSETS.carModelBytes`. The flags keep the wheel bones intact, because `Car.tsx` finds them by name.
+  After compressing, bump `ASSETS.carModel` and `ASSETS.carModelBytes` (`src/config/render.ts`). The flags keep the wheel bones intact, because `Car.tsx` finds them by name.
 - **Selectable cars:** six Sketchfab models (credits and licences in `CREDITS.md`). Put the raw GLB in `public/models/cars/source/` (gitignored), add its real length to `CARS` in `scripts/optimize-cars.mjs`, run `npm run cars:optimize [name]`, check it in `/garage-preview.html` (`npm run dev`), then copy the numbers from `optimized/manifest.json` into `src/config/cars.ts`. If the car faces backwards in the preview, flip its `frontSign`.
 - Everything else (road, traffic, lamps, trees, sky, textures, audio) is generated in code.

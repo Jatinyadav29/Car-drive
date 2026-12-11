@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1 task 1.1). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1 tasks 1.1–1.2). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -31,9 +31,11 @@ src/
     wiring.ts           engine ↔ store: phase actions → game.*, gameOver → finishRun
     useGameWiring.ts    mounts wiring.ts, input → actions, audio unlock/events/visibility
     wiring.test.ts      Vitest: store phase actions ↔ engine, gameOver → results
-  architecture.test.ts  Vitest: module boundaries (engine/ framework-free, state/ off the singletons)
-  config.ts             every tunable (see CONFIG.md)
-  config/cars.ts        selectable cars: model, size, wheels, credit
+  architecture.test.ts  Vitest: module boundaries (engine/ framework-free, state/ off the singletons, config/ self-contained)
+  config/               every tunable, one file per domain (see CONFIG.md)
+    index.ts            re-exports every file: import from 'config'
+    road · physics · scoring · difficulty · traffic · camera · render · audio · input · storage · units
+    cars.ts             selectable cars: model, size, wheels, credit
   garage/preview.ts     dev-only car preview (plain three.js)
   styles.css            all CSS (HUD, screens, touch controls)
   engine/               framework-free game logic
@@ -73,7 +75,7 @@ scripts/verify.mjs      Playwright end-to-end check (28 checks + perf sampling)
 docs/                   these docs; before/ and after/ screenshots and measurements
 ```
 
-`engine/` never imports React, three.js, R3F, postprocessing, zustand, `scene/`, `ui/`, `state/` or `app/`, and `state/` never imports the engine singletons. `src/architecture.test.ts` enforces both. The engine and the store meet only in `app/wiring.ts`. Task 1.2 splits `config.ts` into `src/config/`, and task 1.3 adds a screen router.
+`engine/` never imports React, three.js, R3F, postprocessing, zustand, `scene/`, `ui/`, `state/` or `app/`, and `state/` never imports the engine singletons. `src/architecture.test.ts` enforces both. The engine and the store meet only in `app/wiring.ts`. `config/` imports only its own files. Task 1.3 adds a screen router.
 
 ## Game loop
 
@@ -207,7 +209,7 @@ flowchart LR
     Math[math.ts · types.ts]
   end
 
-  Config[config.ts<br/>all tunables]
+  Config[config/<br/>all tunables]
   Store[state/store.ts<br/>zustand]
 
   subgraph Scene["src/scene (lazy chunk)"]

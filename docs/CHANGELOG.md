@@ -4,6 +4,13 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M1 task 1.2: config split by domain (ADR-010)
+- `src/config.ts` is now `src/config/{road,physics,scoring,difficulty,traffic,camera,render,audio,input,storage,units}.ts`, next to the existing `cars.ts`. `config/index.ts` re-exports all of them, so every `from '../config'` import is unchanged.
+  **Why:** M2 (gears), M3 (per-car stats) and M5 (difficulty presets) each grow one domain. Separate files keep those changes apart.
+- `kmh()` is now exported from `config/units.ts`.
+- New boundary test: `config/` imports only its own files.
+- No value changed and no behaviour change: same export list, same bundle sizes, `npm run verify` 28/28.
+
 ### M1 task 1.1: engine and UI separation
 - `state/store.ts` no longer imports the `game` singleton. Its phase actions only change UI state, `startRun` bumps a new `runId`, and `finishRun` takes the run's stats as an argument.
   **Why:** the store was the last place where UI state reached into the engine. Tests and the garage (1.3) need to drive the store without a live engine.

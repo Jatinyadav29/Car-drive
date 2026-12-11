@@ -128,7 +128,7 @@ npx gltf-transform optimize source.glb public/models/blue-train-v3.glb \
   --join false --flatten false --instance false --simplify false --palette false
 ```
 
-Then bump `ASSETS.carModel` and `ASSETS.carModelBytes` in `src/config.ts`.
+Then bump `ASSETS.carModel` and `ASSETS.carModelBytes` in `src/config/render.ts`.
 
 ## Credits
 
