@@ -6,9 +6,11 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 
 ![Driving at night](docs/after/02-driving.png)
 
-| Nitro | Game over | Mobile |
+| Start screen | Nitro | Near miss |
 |---|---|---|
-| ![Nitro](docs/after/03-nitro.png) | ![Game over](docs/after/08-game-over.png) | ![Mobile](docs/after/10-mobile-playing.png) |
+| ![Start screen](docs/after/01-start-screen.png) | ![Nitro](docs/after/03-nitro.png) | ![Near miss](docs/after/04-near-miss.png) |
+| **Hood camera** | **Game over** | **Mobile** |
+| ![Hood camera](docs/after/06-hood-camera.png) | ![Game over](docs/after/08-game-over.png) | ![Mobile](docs/after/10-mobile-playing.png) |
 
 ## Features
 
@@ -22,7 +24,7 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 
 **Feel**
 - True night scene: headlight spotlights, streetlight light pools, moonlit sky with stars and a lit city skyline.
-- Speed sensation: speed-driven FOV, a radial speed-blur pass, light streaks and a stronger kick on nitro. Camera shake and roll respond to steering. "Reduced motion" turns these off.
+- Speed sensation: speed-driven FOV, a radial speed-blur pass, light streaks and a stronger kick on nitro. Camera shake and roll respond to steering. "Reduced motion" turns off shake, the FOV kick and the blur (streaks and the hit flash aren't covered yet: see [KNOWN_ISSUES](docs/KNOWN_ISSUES.md)).
 - Chase and hood cameras.
 - Synthesized audio (Web Audio, no files): engine pitch follows speed, plus wind, an ambient pad, near-miss whooshes, impacts and UI blips. Mute toggle.
 - Start, pause and game-over screens; HUD with speedometer arc, combo bar, lives, nitro gauge and near-miss popups.
@@ -82,47 +84,23 @@ The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the pro
 - **Vitest** for engine tests, **oxlint** for linting, **playwright-core** for end-to-end verification
 - **@gltf-transform/cli** for model compression
 
+## Documentation
+
+| Doc | What's in it |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Folder structure, game loop, state machine, car controller, spawning, collision, HUD, audio, module diagram |
+| [Stack](docs/STACK.md) | Libraries and versions, scripts, build output, Vercel deploy, env |
+| [Gameplay](docs/GAMEPLAY.md) | Controls, modes, difficulty ramp, scoring, combo, lives |
+| [Config](docs/CONFIG.md) | Every tunable, what it does and its safe range |
+| [Decisions](docs/DECISIONS.md) | ADRs: engine split, physics model, state, assets, timestep |
+| [Known issues](docs/KNOWN_ISSUES.md) | Open bugs and performance problems, by severity |
+| [TODO](docs/TODO.md) | Roadmap M1–M7 as checkboxes |
+| [Changelog](docs/CHANGELOG.md) | What changed in each milestone and why |
+| [Reverse-engineering report](REVERSE_ENGINEERING.md) | Analysis of the original live build (the "before") |
+
 ## Architecture
 
-The game engine is plain TypeScript with no React or three.js. It owns all game state and advances it in fixed steps. The scene and UI only read from it, and input only writes intents to it.
-
-```mermaid
-flowchart LR
-  subgraph Engine["src/engine (framework-free)"]
-    Input[input.ts<br/>keys · swipe · tap · hold] --> Game
-    Game[game.ts<br/>player · scoring · combo · lives]
-    Traffic[traffic.ts<br/>pooled spawner, no-wall guarantee] --> Game
-    Difficulty[difficulty.ts<br/>distance → params] --> Traffic
-    Game -- events --> Audio[audio.ts<br/>Web Audio synth]
-    Game --> Storage[storage.ts]
-  end
-  Config[config.ts<br/>every tunable] -.-> Engine
-  Config -.-> Scene
-  Game -- events --> Store[state/store.ts<br/>zustand: phase · settings · best]
-  subgraph Scene["src/scene (react-three-fiber, lazy chunk)"]
-    Loop[GameLoop<br/>game.step each frame] --> Game
-    Game -. read each frame .-> Car & TrafficView[Traffic] & Road & Lights[Streetlights] & Camera[CameraRig] & FX[Effects]
-  end
-  subgraph UI["src/ui (React DOM)"]
-    HUD[Hud<br/>rAF DOM writes] 
-    Screens[Start · Pause · Game over]
-    Touch[TouchControls]
-  end
-  Store --> UI
-  Game -. read each frame .-> HUD
-  Touch --> Input
-```
-
-```
-src/
-  config.ts        all tunables: speeds, difficulty, scoring, camera, lighting, quality tiers, audio
-  engine/          game logic, traffic spawner, input, audio, storage (+ tests)
-  state/store.ts   UI state, settings, high score
-  scene/           3D: car, traffic, road, lights, sky, camera, post-processing
-  ui/              HUD, screens, settings, touch controls
-scripts/verify.mjs end-to-end feature + performance check
-docs/before, docs/after   screenshots and measurements
-```
+The engine (`src/engine/`) is plain TypeScript with no React or three.js. It owns all game state and advances it once per frame. The scene (react-three-fiber, a lazy chunk) and the HUD read from it, and input writes intents to it. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the folder map, the state machine and the module diagram.
 
 ## Running it
 

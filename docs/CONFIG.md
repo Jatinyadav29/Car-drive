@@ -1,0 +1,187 @@
+# Config reference
+
+Every tunable lives in `src/config.ts` *(task 1.2 splits it into `src/config/cars.ts`, `difficulty.ts`, `physics.ts` and the rest; keep this file in step)*.
+
+**Units:** metres, seconds and m/s. The config writes speeds with `kmh(x)`, which is x / 3.6. **Safe range** means values that keep the game playable and the spawner's guarantees valid. Going outside it is possible but needs a playtest, and a `npm test` run for anything that touches spawning or speed.
+
+⚠️ marks values that other systems depend on. Change them together.
+
+## Car stats and physics (`PLAYER`)
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `halfWidth` / `halfLength` | 1.05 / 2.7 m | Footprint used until the GLB is measured. | Replaced at runtime |
+| `cruiseSpeedStart` → `cruiseSpeedEnd` | 95 → 165 km/h | Speed with no input, rising with difficulty. | 70–180, and must stay above traffic `flowSpeed` |
+| `throttleSpeed` | 205 km/h | Target speed while holding throttle. | Above cruiseSpeedEnd, below nitroSpeed |
+| `nitroSpeed` ⚠️ | 265 km/h | Nitro target. Also the top of the HUD scale, the FOV/blur scale, and the **spawner's lane-shift gap**. | 220–320 |
+| `brakeSpeedOverFlow` | 1.25 | Brake target = traffic speed × this. Must be > 1 so you never fall back into traffic. | 1.1–1.6 |
+| `accel` / `nitroAccel` | 11 / 24 m/s² | Acceleration towards the target. | 6–20 / 15–40 |
+| `brakeDecel` / `coastDecel` | 32 / 9 m/s² | Deceleration when braking / coasting above the target. | 20–45 / 4–15 |
+| `lateralSpeedLow` / `lateralSpeedHigh` ⚠️ | 11 / 15 m/s | Max sideways speed at low / top speed. `High` feeds the spawner's gap maths. | 8–14 / 12–20 |
+| `lateralResponse` | 12 | Damping rate towards the target sideways speed (higher feels snappier). | 6–20 |
+| `laneSeekGain` | 1.6 | P-gain when auto-steering to a swiped lane. | 1–3 (higher overshoots) |
+| `laneSnapEpsilon` | 0.08 m | Snap distance for the lane target. | 0.03–0.2 |
+| `edgeMargin` | 0.25 m | Gap kept from the road edge. | 0–0.6 |
+| `attractSpeed` | 70 km/h | Menu attract-mode speed. | 40–120 |
+| `wreckDecel` | 14 m/s² | Coast-down after game over. | 8–25 |
+| `hitboxScale` | 0.86 | Hitbox width as a fraction of the visual width. | 0.75–1.0 |
+| `attractWeave` / `attractWeaveHz` | 1.4 m / 0.05 Hz | Menu weave. | 0–3 / 0.02–0.2 |
+
+## Nitro (`NITRO`)
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `drainPerSec` | 0.32 | Tank fraction used per second (a full tank lasts ~3.1 s). | 0.15–0.6 |
+| `regenPerSec` | 0.045 | Passive refill (~22 s from empty). | 0–0.15 |
+| `nearMissRefill` / `closePassRefill` | 0.10 / 0.05 | Refill per near miss / close pass. | 0–0.3 |
+| `minToStart` | 0.08 | Charge needed to start a boost (prevents flicker). | 0.02–0.2 |
+
+## Lives and damage (`LIVES`)
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `max` | 3 | Hits per run. | 1–10 |
+| `invulnSeconds` | 1.6 s | Invulnerability after a hit. | 0.8–3 |
+| `hitSpeedFactor` | 0.55 | Speed multiplier on a hit (floored at brake speed). | 0.3–0.9 |
+| `knockbackSpeed` | 7 m/s | Sideways push away from the obstacle. | 3–12 |
+
+## Scoring and combo (`SCORING`)
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `pointsPerMeter` | 1 | Distance score rate (× multiplier). | > 0 |
+| `nearMissPoints` | 150 | Base near-miss points. | 50–500 |
+| `nearMissGap` | 0.95 m | Max body-to-body gap for a near miss. | 0.4–1.5 |
+| `closePassGap` | 2.4 m | Max gap for a close pass. Must be > nearMissGap. | 1.5–3.5 |
+| `closePassMinSpeed` | 150 km/h | Min speed for a close pass. | 100–220 |
+| `closePassPointsFactor` | 0.4 | Close-pass points = near-miss points × this. | 0.1–0.8 |
+| `comboStep` | 0.25 | Multiplier added per combo link. | 0.1–1 |
+| `maxMultiplier` | 5 | Multiplier cap. | 2–10 |
+| `comboWindow` | 4 s | Time allowed between passes before the combo ends. | 2–8 |
+
+## Difficulty ramp (`DIFFICULTY`)
+
+The ramp uses `level = smoothstep(distance / rampDistance)`. Each pair interpolates from Start (level 0) to End (level 1). *(Task 5.1 adds Easy/Normal/Hard/Insane presets that scale these.)*
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `rampDistance` | 7000 m | Distance to reach full difficulty. | 3000–15000 |
+| `rowGapStart` → `rowGapEnd` | 72 → 30 m | Gap between obstacle rows. | 40–120 → 22–50 |
+| `rowGapJitter` | 0.25 | ± random fraction on each gap. | 0–0.4 |
+| `doubleBlockStart` → `End` | 0.12 → 0.6 | Chance a row blocks 2 of the 3 lanes. | 0–0.3 → 0.3–0.85 |
+| `flowSpeedStart` → `End` ⚠️ | 60 → 95 km/h | Moving traffic speed. Must stay well under cruise speed. | 40–80 → 70–120 |
+| `laneChangeStart` → `End` | 0 → 0.4 | Chance a car is a lane changer (once unlocked). | 0–0.7 |
+| `trucksAt` / `workZonesAt` / `laneChangersAt` | 0.12 / 0.2 / 0.3 | Level at which each feature unlocks. | 0–1 |
+| `sectionRowsMin` / `Max` | 6 / 11 | Rows per traffic section (work zones get half). | 3–20 |
+| `graceDistance` | 140 m | Empty road before the first row. | 60–300 |
+
+## Obstacles (`OBSTACLES`, `TRAFFIC`)
+
+| Kind | halfWidth × halfLength | Moving | Weight |
+|---|---|---|---|
+| sedan | 0.92 × 2.15 | yes | 5 |
+| coupe | 0.88 × 1.95 | yes | 3 |
+| truck | 1.20 × 4.60 | yes | 2 |
+| cone | 0.32 × 0.32 | no | 4 |
+| barrier | 1.05 × 0.30 | no | 3 |
+
+Keep `halfWidth` under 1.4, so a car in the next lane is still passable. These sizes also drive the instanced part geometry in `scene/vehicleParts.ts`.
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `maxObstacles` ⚠️ | 48 | Pool size. Also the instanced-mesh capacity. Too low silently drops spawns. | 32–96 |
+| `despawnBehind` | 14 m | Recycle distance behind the car. | 8–30 (the camera needs ≥ chase distance) |
+| `blinkSeconds` / `laneChangeSeconds` | 0.9 / 1.3 s | Indicator time / lane-change time. | 0.5–2 / 0.8–2.5 |
+| `laneChangeTriggerFar` / `Near` | −75 / −38 m | Window ahead of the player in which a change may start. | Far < Near < −20 |
+| `laneChangeClearance` | 14 m | Clear length needed in the target lane. | 8–25 |
+| `wallWindow` ⚠️ | 9 m | z window used to check that a lane change doesn't create a wall. | 6–15 |
+| `coneSpacing` / `conesPerRow` | 3.2 m / 3 | Cone layout in a work-zone row. | 2–5 / 1–5 |
+| `blinkHz` / `barrierFlashHz` / `laneChangeYaw` | 2.2 / 1.4 / 0.09 | Visual signal rates and body yaw. | Visual only |
+| `paintColors` | 8 colours | Traffic paint palette. | Any |
+
+## Road (`ROAD`, `ROAD_TEXTURE`)
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `laneCount` ⚠️ | 3 | Number of lanes. The spawner, tests and touch steering all assume 3. | 3 (others untested) |
+| `laneWidth` | 4 m | Lane width (lane centres are −4, 0, 4). | 3.4–5 |
+| `shoulder` | 1.4 m | Tarmac outside the edge lines. | 0.5–3 |
+| `viewAhead` / `viewBehind` | 230 / 30 m | World strip kept around the car (spawn horizon). | 150–350 / 20–50 |
+| `ROAD_TEXTURE.*` | tile 24 m, dash 6 m, 24 px/m … | Procedural road texture layout and colours. | Visual only |
+
+## Camera (`CAMERA`, `MENU_CAMERA`)
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `fovBase` | 58° | Base vertical FOV. | 50–70 |
+| `fovSpeedBonus` / `fovNitroBonus` | 12 / 8° | Speed and nitro FOV kick (the main sense-of-speed cue). | 0–20 / 0–15 |
+| `fovResponse` | 4 | FOV smoothing rate. | 2–10 |
+| `minHorizontalFov` / `maxFov` | 62 / 100° | Portrait framing floor / cap. | 55–75 / 90–110 |
+| `chase` | h 2.7, d 7.2, look 10 ahead | Chase camera rig. | – |
+| `hood` | h 1.2, d −0.9, look 18 ahead | Hood camera rig. | – |
+| `portraitDistanceBonus` / `HeightBonus` | 3.2 / 1.1 m | Pull back on narrow screens. | 0–5 / 0–2 |
+| `steerRoll` / `shakeAmount` / `shakeDecay` / `speedJitter` | 0.035 / 0.2 / 1.4 / 0.012 | Camera roll, hit shake and road vibration. | Keep shake ≤ 0.4 |
+| `MENU_CAMERA.*` | radius 7.5, speed 0.12 rad/s … | Start-screen orbit. | Visual only |
+
+## Effects and world (`EFFECTS`, `WORLD`, `SCENERY`, `CAR_VISUAL`)
+
+These are visual-only, so any value is safe gameplay-wise. The ones with a cost:
+
+| Key | Value | Notes |
+|---|---|---|
+| `EFFECTS.bloomIntensity` / `Threshold` / `Smoothing` | 1.05 / 0.62 / 0.25 | HDR emissives use colours > 1 to cross the threshold. Raising the threshold above ~0.9 kills the lamp and tail-light glow. |
+| `EFFECTS.blurStart` / `blurMax` / `blurNitroBoost` | 0.55 / 0.55 / 1.6 | Radial speed blur (High tier only). |
+| `EFFECTS.streakCount` | 70 | Instanced streaks. Cheap (one draw call). |
+| `WORLD.fogNear` / `fogFar` | 40 / 210 m | Keep `fogFar` ≤ `ROAD.viewAhead`, or the spawn pop-in shows. |
+| `WORLD.lampSpacing` | 34 m | Lamp count = span / spacing. |
+| `WORLD.treeCount` | 70 | Scaled by the tier's `treeFraction`. |
+| `WORLD.headlightIntensity` / `Range` | 60 / 55 | Real spotlights (2 lights). |
+| `SCENERY.lampLightIntensity` / `Distance` | 140 / 22 | The single roaming point light. |
+| `SCENERY.starCount` | 900 | Points in the sky dome. |
+| `CAR_VISUAL.width` ⚠️ | 2.1 m | The model is normalised to this. It sets the measured hitbox. |
+| `CAR_VISUAL.wheelNames` ⚠️ | bone names | Must match the GLB's node names, or the wheels won't spin or steer. |
+| `CAR_VISUAL.maxPitch` / `maxRoll` | 0.05 / 0.08 rad | Body motion limits. |
+
+## Quality and performance (`QUALITY`, `PERFORMANCE`)
+
+| Tier | DPR | Bloom | Motion blur | Streaks | Trees | MSAA |
+|---|---|---|---|---|---|---|
+| low | 0.75–1 | – | – | ✓ | 40% | – |
+| medium | 1–1.5 | ✓ | – | ✓ | 70% | – |
+| high | 1–2 | ✓ | ✓ | ✓ | 100% | ✓ (4× in the composer) |
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `downgradeFrameMs` | 21 ms | Average frame time that triggers an auto step-down. | 18–30 |
+| `sampleSeconds` | 2.5 s | Averaging window. | 1–5 |
+| `warmupSeconds` | 2 s | Ignore frames after a (re)start. | 1–4 |
+| `maxFrameDelta` | 1/20 s | Clamp on the simulation `dt`. Larger values let fast cars tunnel through obstacles. | 1/60–1/15 |
+
+## Audio (`AUDIO`)
+
+| Key | Value | What it does |
+|---|---|---|
+| `masterVolume` | 0.5 | Master gain (0–1). |
+| `engineBaseHz` / `engineHzPerKmh` / `engineNitroHz` | 38 / 0.55 / 38 | Engine pitch = base + km/h × rate (+ nitro). |
+| `engineFilterBaseHz` / `HzPerKmh` / `NitroHz` | 300 / 6 / 900 | Engine lowpass cutoff. |
+| `engineMenu` / `engineDriving` / `engineNitroExtra` / `engineWrecked` | 0.08 / 0.16 / 0.06 / 0.05 | Engine loudness by state. |
+| `windGainMax` / `ambientGain` | 0.22 / 0.07 | Wind (scales with speed²) and ambience pad. |
+| `fadeSeconds` / `uiClickGain` | 0.06 / 0.06 | Parameter smoothing, UI click. |
+
+Keep the sum of the gains well under 1. A compressor (−14 dB, 4:1) catches peaks.
+
+## Input (`CONTROLS`)
+
+Key bindings use `KeyboardEvent.code` arrays. Gesture thresholds:
+
+| Key | Value | Safe range |
+|---|---|---|
+| `swipeFraction` / `swipeMinPx` | 7% of width / 28 px | 4–15% / 16–60 |
+| `tapMaxPx` / `tapMaxMs` | 14 px / 260 ms | 8–24 / 150–400 |
+
+## Storage and assets
+
+| Key | Value | Notes |
+|---|---|---|
+| `STORAGE_KEYS.best` / `settings` | `bnr.best.v2` / `bnr.settings.v2` | Bump the version if the shape changes incompatibly. `loadJSON` merges over the defaults, so adding fields is safe. |
+| `ASSETS.carModel` / `carModelBytes` | `/models/blue-train-v2.glb` / 2,015,948 | Byte count drives the load-progress bar. Rename the file whenever it changes (it is cached as immutable). |

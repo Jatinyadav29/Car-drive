@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Raw car models (large, licence-bound); only optimized/ is committed
+public/models/cars/source/

@@ -1,0 +1,80 @@
+# TODO
+
+**Workflow for every task:** plan briefly → implement → run it and test it in the browser → update the affected docs and this file → commit with a clear message. Stop for a summary at the end of each milestone.
+
+**Legend:**
+- `[x]` done
+- `[ ]` open
+- *(new)* a task found during the work, not in the original breakdown
+
+## Step 0: Project docs
+- [x] Read the codebase (source) and the earlier REA analysis of the live build (`REVERSE_ENGINEERING.md`)
+- [x] `docs/ARCHITECTURE.md`, `STACK.md`, `TODO.md`, `CHANGELOG.md`, `DECISIONS.md`, `CONFIG.md`, `GAMEPLAY.md`, `KNOWN_ISSUES.md`
+- [x] README: overview, features, controls, screenshots, links to the docs
+- [ ] Your approval, then commit
+
+## M1 Foundation
+- [ ] **1.1** Clean up the folder structure and separate `engine/` from `ui/`
+  - [ ] Remove the `game` import from `state/store.ts`. Wire engine ↔ store in one place (`app/wiring.ts`).
+  - [ ] Move `ui/hooks.ts` formatters to `ui/format.ts`, and the `App.tsx` wiring hooks to `app/`.
+  - [ ] Add a lint rule or test that `engine/` never imports react, three, `scene/` or `ui/`.
+- [ ] **1.2** Central config files: `config/cars.ts`, `config/difficulty.ts`, `config/physics.ts` (plus scoring, traffic, camera, render, audio, input), with re-exports from `config/index.ts` (ADR-010)
+- [ ] **1.3** Game state machine and screen router
+  - [ ] Add `garage` to `Phase`. Write a transition table and one `transition()` function.
+  - [ ] Add a `ScreenRouter` component in place of the inline phase conditionals.
+  - [ ] Unit tests for allowed and denied transitions.
+- [ ] **1.4** Debug panel (`lil-gui`) and FPS counter, dev only
+  - [ ] Live-edit the key config values. Load it with a dynamic import behind `import.meta.env.DEV || ?debug`, so it never ships in the prod bundle.
+- [ ] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.
+
+## M2 Gear physics and handling
+- [ ] *(new)* **2.0** Make spawner fairness use `CarCapabilities` instead of `PLAYER` constants (ADR-008), plus tests
+- [ ] **2.1** Engine model: torque curve, RPM, idle/redline, rev limiter
+- [ ] **2.2** Gearbox: ratios, final drive, shift delay, auto mode
+- [ ] **2.3** Manual mode, and on-screen gear buttons on mobile
+- [ ] **2.4** Drag, rolling resistance, nitro torque
+- [ ] **2.5** Speed-sensitive steering, body roll/pitch, grip and slide
+- [ ] **2.6** Engine audio tied to RPM, shift and backfire sounds
+- [ ] **2.7** HUD tachometer and gear indicator
+- [ ] *(new)* Keep the lane-swipe controls working with the new lateral model (touch players must not need analog steering)
+
+## M3 Car selection
+- [ ] *(new)* **3.0** Decide car assets and licensing (ADR-009). This blocks 3.1–3.2.
+  - [x] Six Sketchfab models optimised, with credits in `docs/CREDITS.md`
+  - [ ] Decide whether the NC and SA licences and the brand names are acceptable (see CREDITS.md), and pick the cars to ship
+  - [ ] In-game credits screen (CC BY attribution)
+- [ ] **3.1** Data-driven car configs (3 cars)
+  - [x] `src/config/cars.ts` with geometry and credits for six cars
+  - [ ] Per-car handling stats (needs M2)
+- [ ] **3.2** Load and swap car models (per-car wheel-bone mapping, dispose on swap, preload the next car)
+  - [x] Normalised GLBs with standard wheel node names (`scripts/optimize-cars.mjs`)
+  - [ ] `Car.tsx`: add DRACOLoader, use `wheel_*` nodes spinning about local X, and drop the −Z re-orientation (the new models face +Z)
+- [ ] **3.3** Garage showroom scene (turntable, lighting, clearcoat). A dev-only preview exists: `/garage-preview.html`.
+- [ ] **3.4** Stat bars, colour picker, lock/unlock state (persisted)
+
+## M4 Home screen and UI redesign
+- [ ] **4.1** Design system (fonts, colours, panels, buttons, transitions) as CSS tokens
+- [ ] **4.2** Animated 3D main menu with Quick Play
+- [ ] **4.3** HUD redesign (and reduced motion covering streaks, speed lines and the hit flash: KNOWN_ISSUES M2)
+- [ ] **4.4** Pause, game-over and settings screens
+- [ ] **4.5** Mobile layout and touch controls pass
+
+## M5 Difficulty
+- [ ] **5.1** Difficulty presets (Easy, Normal, Hard, Insane) and a selection screen
+- [ ] **5.2** Two-way traffic for Hard and above (oncoming lanes, closing-speed-aware spawner, tests)
+- [ ] **5.3** A separate best score per difficulty (migrate `bnr.best.v2` → v3)
+
+## M6 Extra features (in order)
+- [ ] **6.1** Near-miss combo (already exists from v2.0: this is a review and polish pass, with combo tiers and feedback)
+- [ ] **6.2** Damage bar (replaces 3 lives, with damage scaled by impact speed and visible damage)
+- [ ] **6.3** Modes: Endless, Time Attack, Two-Way (reuse 5.2)
+- [ ] *(new)* **6.35** Fixed-timestep simulation with an input log (ADR-007), before ghosts and replays
+- [ ] **6.4** Ghost run
+- [ ] **6.5** Weather (rain, wet-road reflections, grip changes)
+- [ ] **6.6** Coins and upgrades (feeds `CarCapabilities`)
+- [ ] **6.7** Crash replay
+
+## M7 Polish and release
+- [ ] **7.1** Performance pass: pooling, instancing, quality presets, 60 FPS on a real mobile device, tier-switch hitch (KNOWN_ISSUES M1), chunk size, KTX2
+- [ ] **7.2** Bug sweep against KNOWN_ISSUES.md
+- [ ] **7.3** Final docs, README screenshots and a Vercel deploy (absolute OG URL, PNG icons, licence check)

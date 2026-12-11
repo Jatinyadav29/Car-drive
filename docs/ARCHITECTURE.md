@@ -1,0 +1,240 @@
+# Architecture
+
+This document describes the game **as it is in the repo today** (v2.0.0, commit `3b921a0`). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+
+## Core idea
+
+The game engine (`src/engine/`) is plain TypeScript with no React and no three.js. It owns every piece of game state and advances it once per frame. Everything else talks to it in one direction only:
+
+- **Input** writes intents into it (`InputController.sample()` → `game.step()`, `game.requestLane()`).
+- **Scene** (react-three-fiber) and **HUD** read from it every frame and write straight to three.js objects or the DOM, so React does not re-render during play.
+- **UI state** (zustand) holds only the slow-changing things: phase, settings, best score, load progress.
+
+The engine is a set of module-level singletons (`game`, `input`, `audio`), shared by the scene and the UI.
+
+## Folder structure
+
+```
+index.html              entry HTML, meta/OG tags, manifest link
+public/
+  models/blue-train-v2.glb   car model (meshopt + WebP, 2.0 MB)
+  models/cars/source/        raw car GLBs (gitignored)
+  models/cars/optimized/     normalised cars (Draco + WebP) + manifest.json, see config/cars.ts
+  draco/                     Draco decoder (wasm) for the optimised cars
+garage-preview.html     dev-only car preview page (not in the production build)
+scripts/optimize-cars.mjs   car GLB pipeline (npm run cars:optimize)
+  favicon.svg, og.jpg, manifest.webmanifest, robots.txt
+src/
+  main.tsx              fonts, React root, ?debug hook (window.__game)
+  App.tsx               app shell: input/audio wiring, lazy 3D chunk, screen switch
+  config.ts             every tunable (see CONFIG.md)
+  config/cars.ts        selectable cars: model, size, wheels, credit
+  garage/preview.ts     dev-only car preview (plain three.js)
+  styles.css            all CSS (HUD, screens, touch controls)
+  engine/               framework-free game logic
+    game.ts             Game class: phases, player physics, contacts, scoring, events
+    traffic.ts          obstacle pool, row spawner, lane changers, "no wall" guarantee
+    difficulty.ts       distance → difficulty level → spawn/speed params
+    input.ts            keyboard + swipe/tap + hold buttons → InputState / actions
+    audio.ts            Web Audio synth (engine, wind, ambience, event sounds)
+    storage.ts          safe localStorage JSON helpers
+    math.ts             clamp, lerp, damp, approach, smoothstep, seeded RNG
+    types.ts            Phase, InputState, Obstacle, PlayerState, RunStats, GameEvent
+    game.test.ts        Vitest: difficulty, spawner, player, scoring, lives
+  state/store.ts        zustand store: phase, settings, best record, quality tier
+  scene/                react-three-fiber (lazy chunk)
+    GameCanvas.tsx      <Canvas>, GameLoop, lighting, shader warm-up, PerfMonitor
+    Car.tsx             GLB load, orientation/normalisation, wheels, lights, body motion
+    Traffic.tsx         instanced traffic and hazards (parts from vehicleParts.ts)
+    Road.tsx            scrolling road texture, verges, rails, posts
+    Streetlights.tsx    instanced lamps, light-pool decals, one roaming point light
+    Trees.tsx           instanced pine silhouettes
+    Sky.tsx             sky dome, stars, moon, skyline
+    SpeedStreaks.tsx    instanced light streaks at speed
+    Effects.tsx         postprocessing: bloom, vignette, radial speed blur
+    CameraRig.tsx       chase/hood/menu-orbit camera, FOV, shake, portrait framing
+    scroll.ts           wrap-around positioning for repeating scenery
+    textures.ts         canvas-generated textures (road, ground, glows, skyline, moon)
+    vehicleParts.ts     low-poly part definitions for traffic vehicles and hazards
+  ui/                   React DOM overlay
+    Hud.tsx             speed arc, score, distance, multiplier, lives, nitro (rAF DOM writes)
+    Screens.tsx         StartScreen, PauseMenu, GameOver
+    Settings.tsx        quality, camera, reduced motion, mute
+    TouchControls.tsx   hold buttons (Nitro, Brake) for touch
+    hooks.ts            useMediaQuery/useIsTouch, number formatters
+    icons.tsx           inline SVG icons
+scripts/verify.mjs      Playwright end-to-end check (28 checks + perf sampling)
+docs/                   these docs; before/ and after/ screenshots and measurements
+```
+
+Today `engine/` and `ui/` are already separate. Task 1.1 adds `src/config/` (split config) and a screen router, and removes the remaining coupling: `state/store.ts` imports the `game` singleton directly.
+
+## Game loop
+
+There is one loop, driven by react-three-fiber's `useFrame`:
+
+1. **`GameLoop`** (`scene/GameCanvas.tsx`, priority `-1`, so it runs before every other `useFrame`):
+   - `game.step(dt, input.sample())`, where `dt` is clamped to `PERFORMANCE.maxFrameDelta` (50 ms).
+   - `audio.update(game)` sets the engine pitch, the filter and the wind gain.
+2. **`Game.step`** (`engine/game.ts`), in this order:
+   1. If the phase is `paused`, return. Otherwise advance `time`.
+   2. While `playing`, recompute `level = difficultyAt(distance)` and `params`.
+   3. `updatePlayer`: nitro, target speed, steering or lane-seek, edge clamp, distance and top speed. `menu` (attract weave) and `over` (wreck coast-down) have their own branches.
+   4. `traffic.update`: move obstacles relative to the player, despawn them, run lane changes, and spawn new rows (only while `playing`).
+   5. While `playing`, `resolveContacts` (hit or near-miss) and `updateScore`.
+3. **Renderers** (`Car`, `Traffic`, `Road`, `Streetlights`, `Trees`, `Sky`, `SpeedStreaks`, `CameraRig`, `Effects`) each read `game` in their own `useFrame` and update instance matrices, uniforms and transforms.
+4. **HUD** (`ui/Hud.tsx`) runs its own `requestAnimationFrame` loop and writes `textContent` and styles only when a value changes.
+
+**World frame:** the player stays at z = 0 and only moves in x. Obstacles hold `z` relative to the player (negative is ahead). Scenery wraps using `game.scroll` (`scene/scroll.ts`).
+
+**Timestep:** variable, clamped at 50 ms. The simulation is deterministic for a given seed *and* the same sequence of `dt` values, but not across different frame rates. Ghost runs and replays (6.4, 6.7) need a fixed timestep (see [DECISIONS.md](DECISIONS.md) ADR-007).
+
+**Paused rendering:** `<Canvas frameloop="demand">` while paused, so the GPU idles.
+
+## State machine
+
+The `Phase` type is in `engine/types.ts`. It is mirrored in `useGameStore.phase`, and the two are kept in sync by the store actions.
+
+```mermaid
+stateDiagram-v2
+    [*] --> menu : app load (attract mode behind StartScreen)
+    menu --> playing : Drive / Enter (after sceneReady)
+    playing --> paused : Esc / P / pause button / tab hidden
+    paused --> playing : Resume / Esc / Enter
+    paused --> playing : Restart / R
+    paused --> menu : Main menu
+    playing --> over : lives reach 0 (gameOver event)
+    over --> playing : Drive again / Enter / R
+    over --> menu : Main menu
+```
+
+| Phase | Simulation | Spawning | Scoring | Screen |
+|---|---|---|---|---|
+| `menu` | Attract mode: 70 km/h, slow weave, orbit camera | no | no | `StartScreen` |
+| `playing` | Full | yes | yes | `Hud` (+ `TouchControls` on touch) |
+| `paused` | Frozen (`step` returns early), canvas on demand | – | – | `Hud` + `PauseMenu` |
+| `over` | Coast to a stop, existing traffic keeps moving | no | no | `Hud` + `GameOver` |
+
+The planned flow is **menu → garage → playing → paused → game over**. `garage` is not built yet *(planned, tasks 1.3 and 3.3)*. Task 1.3 also replaces the inline `phase === …` checks in `App.tsx` with a screen router.
+
+**Who changes the phase:**
+- UI actions call store actions (`startRun`, `pause`, `resume`, `toMenu`). Each one calls the matching `game.*` method first and then sets `phase`.
+- The engine ends a run by itself (`hit` → `phase = 'over'` → emits `gameOver`). The store listens and calls `finishRun()`, which saves the best record and sets `phase: 'over'`.
+
+## Car controller
+
+The car uses an arcade, target-speed model, not force-based physics (ADR-002). The code is in `Game.updatePlayer`.
+
+- **Longitudinal:** the target speed is picked by priority: nitro (265 km/h), then brake (1.25 × traffic flow speed), then throttle (205 km/h), then cruise (95 → 165 km/h, rising with difficulty). Speed `approach`es the target at `accel`, `nitroAccel`, `brakeDecel` or `coastDecel`.
+- **Lateral:** the steer axis (−1…1) sets a target sideways speed, `lerp(11, 15 m/s)` by speed, reached by exponential damping. Swipes and taps set `laneTarget`, and a P-controller seeks the lane centre and snaps when closer than 8 cm. Manual steering cancels the lane target.
+- **Limits:** x is clamped to the road edge (minus the car's half-width and `edgeMargin`).
+- **Nitro:** needs 8% charge to start, drains 32%/s, regenerates 4.5%/s, and is refilled by near misses and close passes.
+- **Visuals** (`scene/Car.tsx`): the GLB is auto-oriented from the wheel bones and normalised to 2.1 m wide. Front bones steer, all wheels spin, and the body pitches and rolls with acceleration and lateral speed. Headlight spotlights, brake lamps (brighter when braking), a nitro flame and a blob shadow complete it. The measured footprint is sent back with `game.setCarSize()`.
+
+M2 replaces the longitudinal model with an engine, RPM and gearbox *(planned, tasks 2.1–2.5)*.
+
+## Spawning
+
+The spawner is in `engine/traffic.ts`.
+
+- **Pool:** 48 `Obstacle` objects, allocated once and recycled when they fall 14 m behind the car.
+- **Rows:** `cursor` walks ahead of the player. Each row blocks 1 or 2 of the 3 lanes (`doubleBlockChance`) and always leaves one lane free. The free lane is chosen next to the previous one when possible, and the row gap is stretched if the player needs more time to shift two lanes at nitro speed.
+- **Sections:** rows come in sections of 6–11. A section is either `traffic` (moving sedans, coupés, trucks) or `work` (parked cones and barriers, at half length). Trucks unlock at difficulty 0.12, work zones at 0.2 and lane-changers at 0.3.
+- **No-wall guarantee:** parked hazards and moving traffic close in at different speeds, so a work-zone row checks where existing moving cars *will be* when the player reaches it, and never leaves a lane free that one of those cars will fill. Lane-changers only move if the target lane is clear (`laneClear`), the move would not block every lane (`wouldWall`), and no parked hazard is ahead. The 16-seed simulation test in `game.test.ts` covers this.
+- **Lane changers:** `armed` → `blinking` (0.9 s indicator) → `moving` (1.3 s smoothstep) → `none`.
+
+## Collision
+
+The code is in `Game.resolveContacts`.
+
+- **Shape:** axis-aligned boxes. The player's hitbox is 86% of the visual width. A hit happens when `|dz| < halfLength sum` and `|dx| < hitHalfWidth + obstacle halfWidth`, the obstacle has not been hit before, and `invuln <= 0`.
+- **Hit:** lose a life, become invulnerable for 1.6 s, speed × 0.55 (but not below brake speed), knockback of 7 m/s away from the obstacle, the combo ends, and shake and flash are set. A `hit` event is emitted, plus `gameOver` at 0 lives.
+- **Pass:** once an obstacle is fully behind the car it is marked `passed` and the gap is measured. A gap under 0.95 m is a **near miss**. A gap under 2.4 m at 150 km/h or more is a **close pass**. Neither counts if the obstacle was hit or the player is invulnerable. See [GAMEPLAY.md](GAMEPLAY.md).
+
+## HUD
+
+The HUD is in `ui/Hud.tsx` and `styles.css`.
+
+- It mounts in `playing`, `paused` and `over`. React renders the structure once, and then a `requestAnimationFrame` loop writes values through refs, only when they change.
+- Contents: the speed arc and km/h, score, distance, multiplier and combo bar, lives pips, nitro gauge, speed-line overlay, hit flash, near-miss popups (from `game.on` events), a pause button and a mute button.
+- Touch: `TouchControls.tsx` adds hold buttons for Nitro and Brake. Steering is by swipe or by tapping either half of the screen.
+
+## Audio
+
+The audio engine is in `engine/audio.ts`. It uses no audio files.
+
+- It is created on the first `pointerdown` or `keydown` (autoplay policy). The graph is: master gain → compressor → destination.
+- **Continuous sounds:**
+  - Engine: a sawtooth plus a square sub-oscillator through a resonant lowpass. Pitch and cutoff follow km/h and nitro.
+  - Wind: looped noise through a bandpass that opens with speed.
+  - Ambience: 3 sines with a slow tremolo.
+- **Event sounds** (`onEvent`): near miss (panned whoosh plus a pitch blip that rises with the combo), hit (thud), combo end, game over, and a UI click.
+- **Lifecycle:** suspended on pause and when the tab is hidden, resumed on return. Mute ramps the master gain. The context is closed when `GameCanvas` unmounts.
+
+M2 ties the engine sound to RPM and adds shift and backfire sounds *(planned, task 2.6)*.
+
+## Rendering and performance
+
+- **Instancing:** road, scenery and traffic are instanced. Traffic is built from part definitions (`vehicleParts.ts`), with one `InstancedMesh` per part across all vehicles. That gives 42–66 draw calls per frame.
+- **Quality tiers** (`QUALITY` in config): low, medium and high set the DPR, bloom, motion blur, streaks, tree density and MSAA. The initial auto tier comes from `pointer: coarse` and `deviceMemory`. `PerfMonitor` steps down one tier when the average frame time stays above 21 ms for 2.5 s. This only happens with Quality set to Auto.
+- **Warm-up:** `gl.compileAsync(scene, camera)` runs before `sceneReady`, so the first nitro doesn't hitch.
+- **Load order:** the entry chunk (React, the UI and the engine, 83 KB gzipped) paints the start screen. After the fonts load and the browser is idle, the 3D chunk (`GameCanvas`, 290 KB gzipped) loads with `React.lazy`.
+
+## Module map
+
+```mermaid
+flowchart LR
+  subgraph Entry
+    Main[main.tsx] --> App[App.tsx<br/>wiring · screen switch]
+  end
+
+  subgraph Engine["src/engine (framework-free)"]
+    Input[input.ts<br/>keys · swipe · tap · holds]
+    Game[game.ts<br/>phase · player · contacts · score]
+    Traffic[traffic.ts<br/>pool · spawner · lane changes]
+    Diff[difficulty.ts]
+    Audio[audio.ts<br/>Web Audio synth]
+    Storage[storage.ts]
+    Math[math.ts · types.ts]
+  end
+
+  Config[config.ts<br/>all tunables]
+  Store[state/store.ts<br/>zustand]
+
+  subgraph Scene["src/scene (lazy chunk)"]
+    Canvas[GameCanvas<br/>GameLoop · Warmup · PerfMonitor]
+    Car[Car.tsx]
+    TrafficView[Traffic.tsx + vehicleParts]
+    World[Road · Streetlights · Trees · Sky]
+    Cam[CameraRig]
+    FX[Effects · SpeedStreaks]
+  end
+
+  subgraph UI["src/ui (React DOM)"]
+    Hud[Hud.tsx]
+    Screens[Screens.tsx · Settings.tsx]
+    Touch[TouchControls.tsx]
+  end
+
+  App --> Input
+  App --> Audio
+  App --> Store
+  App -- React.lazy --> Canvas
+  App --> Hud & Screens & Touch
+
+  Canvas -- "step(dt, input.sample())" --> Game
+  Canvas -- "update(game)" --> Audio
+  Input -. sample .-> Canvas
+  Game --> Traffic --> Diff
+  Game -- events --> Audio
+  Game -- gameOver --> Store
+  Store --> Storage
+  Store -- start/pause/resume/toMenu --> Game
+
+  Game -. read per frame .-> Car & TrafficView & World & Cam & FX & Hud
+  Store --> Screens & Canvas
+  Touch -- setHold --> Input
+  Car -- setCarSize --> Game
+
+  Config -.-> Engine & Scene & UI & Store
+```
