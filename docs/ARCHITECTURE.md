@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1 tasks 1.1–1.3). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1 tasks 1.1–1.4). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -25,7 +25,7 @@ garage-preview.html     dev-only car preview page (not in the production build)
 scripts/optimize-cars.mjs   car GLB pipeline (npm run cars:optimize)
   favicon.svg, og.jpg, manifest.webmanifest, robots.txt
 src/
-  main.tsx              fonts, React root, ?debug hook (window.__game, window.__store)
+  main.tsx              fonts, React root, ?debug hook (window.__game, window.__store), dev tools loader
   App.tsx               app shell: lazy 3D chunk, screen switch
   app/
     wiring.ts           engine ↔ store: phase actions → game.*, gameOver → finishRun
@@ -36,6 +36,7 @@ src/
     index.ts            re-exports every file: import from 'config'
     road · physics · scoring · difficulty · traffic · camera · render · audio · input · storage · units
     cars.ts             selectable cars: model, size, wheels, credit
+  debug/                dev tools, lazy chunk (dev, or ?gui): index.ts, panel.ts (lil-gui), fps.ts
   garage/preview.ts     dev-only car preview (plain three.js)
   styles.css            all CSS (HUD, screens, touch controls)
   engine/               framework-free game logic
@@ -76,7 +77,7 @@ src/
     hooks.ts            useMediaQuery/useIsTouch
     format.ts           score, km and km/h formatters
     icons.tsx           inline SVG icons
-scripts/verify.mjs      Playwright end-to-end check (32 checks + perf sampling)
+scripts/verify.mjs      Playwright end-to-end check (37 checks + perf sampling)
 docs/                   these docs; before/ and after/ screenshots and measurements
 ```
 
@@ -203,6 +204,7 @@ M2 ties the engine sound to RPM and adds shift and backfire sounds *(planned, ta
 - **Instancing:** road, scenery and traffic are instanced. Traffic is built from part definitions (`vehicleParts.ts`), with one `InstancedMesh` per part across all vehicles. That gives 42–66 draw calls per frame.
 - **Quality tiers** (`QUALITY` in config): low, medium and high set the DPR, bloom, motion blur, streaks, tree density and MSAA. The initial auto tier comes from `pointer: coarse` and `deviceMemory`. `PerfMonitor` steps down one tier when the average frame time stays above 21 ms for 2.5 s. This only happens with Quality set to Auto.
 - **Warm-up:** `gl.compileAsync(scene, camera)` runs before `sceneReady`, so the first nitro doesn't hitch.
+- **Dev tools:** `main.tsx` imports `src/debug` dynamically, only in `npm run dev` (unless `?gui=0`) or with `?gui`. The lil-gui panel writes straight into the config objects, which the engine and renderers read every frame. The FPS meter is a fixed DOM overlay updated twice a second. A normal visit never fetches the chunk, and `verify.mjs` checks this.
 - **Load order:** the entry chunk (React, the UI and the engine, 83 KB gzipped) paints the start screen. After the fonts load and the browser is idle, the 3D chunk (`GameCanvas`, 290 KB gzipped) loads with `React.lazy`.
 
 ## Module map

@@ -105,6 +105,8 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  const debugChunks = [];
+  page.on('request', (r) => /\/assets\/debug-/.test(r.url()) && debugChunks.push(r.url()));
 
   const t0 = Date.now();
   await page.goto(URL);
@@ -279,6 +281,41 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   results.desktopErrors = errors;
   results.longFrames = await page.evaluate(() => window.__long ?? []);
   check('no console errors (desktop)', errors.length === 0, errors.join(' / '));
+  check('dev tools chunk is not loaded without ?gui', debugChunks.length === 0, debugChunks.join(', '));
+  await ctx.close();
+}
+
+// ================= DEV TOOLS (?gui) =================
+{
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  await page.addInitScript(probe);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(URL + '&gui');
+  await waitReady(page);
+  await page.waitForSelector('.debug-gui', { timeout: 10000 });
+  await page.waitForTimeout(800);
+  const fpsText = await page.locator('.debug-fps').textContent();
+  check('?gui shows the config panel and FPS meter', /\d+ fps/.test(fpsText ?? ''), (fpsText ?? '').split('\n')[0]);
+  await page.keyboard.press('Enter');
+  await page.keyboard.down('KeyW');
+  await page.waitForTimeout(3500);
+  await page.getByText('PLAYER', { exact: true }).click();
+  const field = page.locator('.lil-controller', { hasText: 'throttleSpeed (km/h)' }).locator('input');
+  const beforeKey = (await state(page)).phase;
+  await field.press('KeyP'); // a game key typed into the field must not pause
+  await page.waitForTimeout(100);
+  const afterKey = (await state(page)).phase;
+  await field.fill('150');
+  await field.press('Enter');
+  await page.waitForTimeout(3000);
+  const tuned = await state(page);
+  check('panel edits apply live (throttleSpeed → 150 km/h)', Math.abs(tuned.speed * 3.6 - 150) < 3, `${(tuned.speed * 3.6).toFixed(0)} km/h`);
+  check('typing in the panel does not drive the game', beforeKey === 'playing' && afterKey === 'playing', `${beforeKey} → ${afterKey}`);
+  await page.screenshot({ path: `${OUT}/14-dev-tools.png` });
+  check('no page errors (dev tools)', errors.length === 0, errors.join(' | '));
+  await page.keyboard.up('KeyW');
   await ctx.close();
 }
 

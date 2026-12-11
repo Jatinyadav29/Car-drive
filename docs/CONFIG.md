@@ -19,6 +19,8 @@ Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from
 
 Config files import only each other (`src/architecture.test.ts` checks this).
 
+**Live tuning:** the dev tools panel (`npm run dev`, or `?gui` on a build) edits the values that are read every frame, in `PLAYER`, `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `CAMERA.chase`, `EFFECTS` and `WORLD.headlightIntensity`. Speeds are shown in km/h. Values read once at start-up (fog, bloom, counts, sizes) aren't in the panel. **Copy changed values** logs, and copies as JSON, only the values that differ from the defaults, in config units (m/s), ready to paste back into the config files. Edits are not saved.
+
 **Units:** metres, seconds and m/s. The config writes speeds with `kmh(x)`, which is x / 3.6. **Safe range** means values that keep the game playable and the spawner's guarantees valid. Going outside it is possible but needs a playtest, and a `npm test` run for anything that touches spawning or speed.
 
 ⚠️ marks values that other systems depend on. Change them together.

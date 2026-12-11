@@ -20,6 +20,7 @@ There is no physics library, no drei and no icon library. All three were dropped
 
 | Package | Version | Why it's here |
 |---|---|---|
+| `lil-gui` | 0.21.0 (`^0.21.0`) | Dev tools config panel (`src/debug/`, task 1.4). Bundled only into the lazy `debug-*.js` chunk, which loads only in `npm run dev` or with `?gui`. |
 | `vite` | 8.4.2 (`^8.4.0`) | Dev server and production bundler. Splits the lazy `GameCanvas` chunk. |
 | `@vitejs/plugin-react` | 6.3.1 (`^6.3.0`) | React Fast Refresh and the JSX transform. |
 | `typescript` | 7.0.2 (`~7.0.2`) | Type checking (`tsc -b`). `erasableSyntaxOnly`, `verbatimModuleSyntax`, `noUnusedLocals` and `noUnusedParameters` are on. |
@@ -33,26 +34,27 @@ There is no physics library, no drei and no icon library. All three were dropped
 | `sharp` | 0.35.6 (`^0.35.6`) | WebP texture encoding in the car pipeline. |
 | `@types/react`, `@types/react-dom`, `@types/three`, `@types/node` | 19.3.x / 0.187 / 26.x | Typings. |
 
-**Planned additions:** `lil-gui` (dev-only debug panel, task 1.4). Add new libraries here with their version and the reason, in the same commit that adds them.
+Add new libraries here with their version and the reason, in the same commit that adds them.
 
 ## Scripts
 
 | Script | Command | Notes |
 |---|---|---|
-| `dev` | `vite` | http://localhost:5173. Add `?debug` to expose `window.__game` and `window.__store`. |
+| `dev` | `vite` | http://localhost:5173. Opens with the dev tools (config panel + FPS meter); `?gui=0` hides them. Add `?debug` to expose `window.__game` and `window.__store`. |
 | `build` | `tsc -b && vite build` | Typecheck, then build to `dist/`. |
 | `preview` | `vite preview` | Serves `dist/` on :4173 (the target for `verify`). |
-| `test` | `vitest run` | 26 tests (12 engine, 5 wiring, 5 phase transitions and store actions, 4 module boundaries). |
+| `test` | `vitest run` | 27 tests (12 engine, 5 wiring, 5 phase transitions and store actions, 5 module boundaries). |
 | `lint` | `oxlint src` | |
 | `typecheck` | `tsc -b` | |
-| `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 32 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
+| `verify` | `node scripts/verify.mjs [outDir] [baseUrl]` | Runs 37 end-to-end checks plus perf sampling against a running preview, and writes screenshots and `results.json` to `docs/after/`. It needs `CHROME_PATH` (it defaults to Google Chrome on macOS). |
 
 ## Build output (current)
 
 | Chunk | Raw | Gzip |
 |---|---|---|
-| `index-*.js` (React, UI, engine, store) | 262 KB | 83 KB |
+| `index-*.js` (React, UI, engine, store) | 264 KB | 84 KB |
 | `GameCanvas-*.js` (three, R3F, postprocessing, scene) | 1,091 KB | 290 KB |
+| `debug-*.js` (lil-gui + `src/debug`, loaded only with `?gui`) | 34 KB | 9.6 KB |
 | CSS | 12.8 KB | 3.7 KB |
 | Fonts (woff2 and woff, 4 faces) | ~110 KB | – |
 | `models/blue-train-v2.glb` | 2.0 MB | – |
@@ -79,6 +81,7 @@ To deploy, import the repo in Vercel, or run `npx vercel --prod`. The previous l
 | Flag | Effect |
 |---|---|
 | `?debug` | Exposes `window.__game` (the engine) and `window.__store` (the zustand store), used by `verify.mjs`. |
+| `?gui` | Loads the dev tools in a production build: the lil-gui config panel and the FPS meter. They're on by default in `npm run dev`, and `?gui=0` turns them off. |
 
 If env vars are added later (for example `VITE_*` for a leaderboard), list them here and in `.env.example`.
 

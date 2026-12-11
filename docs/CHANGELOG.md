@@ -4,6 +4,16 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M1 task 1.4: dev tools (config panel and FPS meter)
+- New `src/debug/` (lil-gui 0.21): a config panel with sliders for the values read every frame (`PLAYER`, `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `EFFECTS`, headlights), with speeds in km/h. It also has run cheats (endless lives, refill nitro, full lives, skip 1 km), **copy changed values** (JSON diff against the defaults) and **reset all**.
+  **Why:** M2 (gears and handling) is mostly tuning work. Editing live is faster than an edit-and-reload loop, and the diff makes it easy to put good values back into the config.
+- FPS meter: FPS, average and worst frame time, phase, km/h and difficulty level, at the bottom centre.
+- Loaded with a dynamic import, in `npm run dev` (unless `?gui=0`) or with `?gui` on a build. It is its own 9.6 KB gzip chunk that a normal visit never fetches. The entry chunk grew by 0.2 KB, for the loader.
+  The TODO planned the flag as `?debug`. It is `?gui` because `verify.mjs` runs every check with `?debug`, and the panel would cover the HUD those checks look at.
+- Fix: game keys are ignored while a text field has focus (`engine/input.ts`). Typing "p" into a panel field used to pause the game, and ArrowUp throttled.
+- New boundary test: only `main.tsx` reaches `src/debug`, and only `debug/` imports lil-gui (tests 26 → 27).
+- `verify.mjs`: 5 new checks (the chunk is not loaded without `?gui`, the panel and FPS meter show, an edit applies live, typing doesn't drive the game, no page errors): 37/37.
+
 ### M1 task 1.3: state machine and screen router (ADR-011)
 - New `state/phase.ts`: the app `Phase` adds `garage`; `TRANSITIONS` lists every allowed change, and `transition()` applies it. Every store phase action goes through it, and a refused action changes nothing.
   **Why:** phase rules were spread over the store and the input handler. The garage (M3) and the difficulty and mode screens (M5, M6) add phases, and need one table to extend.

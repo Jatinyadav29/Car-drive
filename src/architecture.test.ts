@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
  * - state/ holds UI state only: it never imports the engine singletons (game, input, audio).
  *   app/wiring.ts connects the two.
  * - config/ is plain data: it imports only its own files (ADR-010).
+ * - Dev tools (src/debug, lil-gui) are reached only through main.tsx's dynamic import,
+ *   so they never land in the entry bundle (task 1.4).
  */
 const SRC = import.meta.dirname;
 
@@ -51,6 +53,17 @@ describe('module boundaries', () => {
 
   it('config/ imports only other config files', () => {
     expect(violations('config', /^(?!\.\/)/)).toEqual([]);
+  });
+
+  it('only main.tsx reaches the dev tools, and only debug/ imports lil-gui', () => {
+    const offenders = sourceFiles(SRC).flatMap((file) => {
+      const rel = relative(SRC, file);
+      if (rel === 'main.tsx' || rel.startsWith('debug/')) return [];
+      return importsOf(file)
+        .filter((spec) => spec === 'lil-gui' || /(^|\/)debug(\/|$)/.test(spec))
+        .map((spec) => `${rel} imports '${spec}'`);
+    });
+    expect(offenders).toEqual([]);
   });
 
   it('state/ never imports the engine singletons', () => {

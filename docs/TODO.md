@@ -25,8 +25,11 @@
   - [x] Unit tests for allowed and denied transitions.
   - [x] *(new)* Placeholder garage screen, `window.__store` under `?debug`, and 4 garage/menu checks in `verify.mjs`
   - [ ] *(new)* A way into the garage from the start screen (with the showroom, 3.3)
-- [ ] **1.4** Debug panel (`lil-gui`) and FPS counter, dev only
-  - [ ] Live-edit the key config values. Load it with a dynamic import behind `import.meta.env.DEV || ?debug`, so it never ships in the prod bundle.
+- [x] **1.4** Debug panel (`lil-gui`) and FPS counter, dev only
+  - [x] Live-edit the key config values. Load it with a dynamic import, so it never ships in the entry bundle. The flag is `?gui`, not `?debug`: `verify.mjs` runs every check with `?debug`, and the panel would cover the HUD it checks.
+  - [x] *(new)* Run cheats (endless lives, refill nitro, full lives, skip 1 km), "copy changed values" and reset
+  - [x] *(new)* Game keys are ignored while typing in a text field (`input.ts`)
+  - [x] *(new)* 5 dev-tools checks in `verify.mjs`
 - [ ] *(new)* **1.5** `npm run verify` starts its own preview server. Add a GitHub Actions CI job for lint, test and build.
 
 ## M2 Gear physics and handling
