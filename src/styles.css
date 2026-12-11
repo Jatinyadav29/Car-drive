@@ -176,7 +176,6 @@ kbd {
 .start-screen {
   background: radial-gradient(ellipse at 30% 50%, rgba(4, 6, 11, 0.85), rgba(4, 6, 11, 0.25) 70%);
   justify-items: start;
-  animation: fade-in 0.5s ease-out;
 }
 
 .start-card {

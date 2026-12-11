@@ -89,6 +89,8 @@ function useGameWiring(surface: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => audio.setMuted(muted), [muted]);
 }
 
+const START_SCREEN_FONTS = ['700 1em Rajdhani', '600 1em Rajdhani', '400 1em Outfit', '500 1em Outfit'];
+
 export default function App() {
   const phase = useGameStore((s) => s.phase);
   const touch = useIsTouch();
@@ -96,11 +98,25 @@ export default function App() {
   const [mountScene, setMountScene] = useState(false);
   useGameWiring(surface);
 
-  // Let the start screen paint before pulling in the 3D engine.
+  // Let the start screen paint in its final fonts before pulling in the 3D engine,
+  // so the 3D setup never delays the start screen's text.
   useEffect(() => {
+    let cancelled = false;
+    let id = 0;
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 120));
-    const id = ric(() => setMountScene(true));
-    return () => (window.cancelIdleCallback ?? window.clearTimeout)(id);
+    const fonts = START_SCREEN_FONTS.map((f) => document.fonts.load(f).catch(() => []));
+    Promise.all(fonts).then(() =>
+      // Two frames: one to lay out with the new fonts, one to present it.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!cancelled) id = ric(() => setMountScene(true), { timeout: 1000 });
+        }),
+      ),
+    );
+    return () => {
+      cancelled = true;
+      (window.cancelIdleCallback ?? window.clearTimeout)(id);
+    };
   }, []);
 
   const inRun = phase === 'playing' || phase === 'paused' || phase === 'over';
