@@ -44,8 +44,13 @@
   - [ ] *(new)* Two-way closing-speed term in the spawner (with 5.2)
 - [x] **2.1** Engine model: torque curve, RPM, idle/redline, rev limiter
   - [x] `engine/motor.ts` + `config/engine.ts` (`ENGINE`), with 14 unit tests
-  - [ ] *(new)* Wire it into the car: acceleration from torque through the gear (with 2.2), add `ENGINE` to the dev panel, and derive `topSpeed` in `CarCapabilities` from the limiter and top gear
-- [ ] **2.2** Gearbox: ratios, final drive, shift delay, auto mode
+  - [x] *(new)* Wire it into the car: acceleration from torque through the gear (with 2.2), add `ENGINE` to the dev panel, and derive `topSpeed` in `CarCapabilities` from the limiter and top gear
+- [x] **2.2** Gearbox: ratios, final drive, shift delay, auto mode
+  - [x] `engine/gearbox.ts` + `config/gearbox.ts` (`GEARBOX`), `game.drivetrain`, and 19 unit tests
+  - [x] Throttle demand from the speed gap (`throttleBand`, `minThrottle`) so cruise-speed ramps don't cause kickdowns
+  - [x] *(new)* Fix: no score after the `gameOver` event on the run's last frame
+  - [x] *(new)* `verify` gearbox check, and shield the dev-panel speed check from stray hits
+  - [ ] *(new)* Playtest the feel in the browser (recovery after a hit is slower now) and tune `mass`/`finalDrive` if needed
 - [ ] **2.3** Manual mode, and on-screen gear buttons on mobile
 - [ ] **2.4** Drag, rolling resistance, nitro torque
 - [ ] **2.5** Speed-sensitive steering, body roll/pitch, grip and slide

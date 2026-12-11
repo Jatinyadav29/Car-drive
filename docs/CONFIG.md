@@ -8,6 +8,7 @@ Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from
 | `road.ts` | `ROAD`, `ROAD_HALF_WIDTH`, `LANE_CENTERS` |
 | `physics.ts` | `PLAYER`, `NITRO` |
 | `engine.ts` | `ENGINE` (the car's engine, task 2.1) |
+| `gearbox.ts` | `GEARBOX` (gears, final drive, wheel radius, mass, shift points, task 2.2) |
 | `scoring.ts` | `LIVES`, `SCORING` |
 | `difficulty.ts` | `DIFFICULTY` (the logic stays in `engine/difficulty.ts`) |
 | `traffic.ts` | `ObstacleKind`, `OBSTACLES`, `TRAFFIC` |
@@ -20,7 +21,7 @@ Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from
 
 Config files import only each other (`src/architecture.test.ts` checks this).
 
-**Live tuning:** the dev tools panel (`npm run dev`, or `?gui` on a build) edits the values that are read every frame, in `PLAYER`, `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `CAMERA.chase`, `EFFECTS` and `WORLD.headlightIntensity`. Speeds are shown in km/h. Values read once at start-up (fog, bloom, counts, sizes) aren't in the panel. **Copy changed values** logs, and copies as JSON, only the values that differ from the defaults, in config units (m/s), ready to paste back into the config files. Edits are not saved.
+**Live tuning:** the dev tools panel (`npm run dev`, or `?gui` on a build) edits the values that are read every frame, in `PLAYER`, `ENGINE`, `GEARBOX` (and `GEARBOX.ratios`), `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `CAMERA.chase`, `EFFECTS` and `WORLD.headlightIntensity`. Speeds are shown in km/h. Values read once at start-up (fog, bloom, counts, sizes) aren't in the panel. **Copy changed values** logs, and copies as JSON, only the values that differ from the defaults, in config units (m/s), ready to paste back into the config files. Edits are not saved.
 
 **Units:** metres, seconds and m/s. The config writes speeds with `kmh(x)`, which is x / 3.6. **Safe range** means values that keep the game playable and the spawner's guarantees valid. Going outside it is possible but needs a playtest, and a `npm test` run for anything that touches spawning or speed.
 
@@ -33,9 +34,11 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 | `halfWidth` / `halfLength` | 1.05 / 2.7 m | Footprint used until the GLB is measured. | Replaced at runtime |
 | `cruiseSpeedStart` → `cruiseSpeedEnd` | 95 → 165 km/h | Speed with no input, rising with difficulty. | 70–180, and must stay above traffic `flowSpeed` |
 | `throttleSpeed` | 205 km/h | Target speed while holding throttle. | Above cruiseSpeedEnd, below nitroSpeed |
-| `nitroSpeed` ⚠️ | 265 km/h | Nitro target and the default car's `topSpeed` (`playerCapabilities()`), so it sets the **spawner's lane-shift gap**. Also the top of the HUD scale and the FOV/blur scale. | 220–320 |
+| `nitroSpeed` ⚠️ | 265 km/h | Nitro target and the default car's `topSpeed` (`playerCapabilities()`, unless the gearing tops out lower), so it sets the **spawner's lane-shift gap**. Also the top of the HUD scale and the FOV/blur scale. | 220–320 |
 | `brakeSpeedOverFlow` | 1.25 | Brake target = traffic speed × this (`minSpeedOverFlow`, also used by the work-zone look-ahead). Must be > 1 so you never fall back into traffic. | 1.1–1.6 |
-| `accel` / `nitroAccel` | 11 / 24 m/s² | Acceleration towards the target. | 6–20 / 15–40 |
+| `throttleBand` | 3 m/s | Throttle demand is the gap to the target over this. Smaller makes the gearbox kick down for small speed gaps. | 1–8 |
+| `minThrottle` | 0.2 | Least throttle while below the target, so engine braking never stalls the approach. | 0.2–0.5 (below 0.2 the car can stall short of the target near the limiter; a test checks) |
+| `nitroAccel` | 10 m/s² | Extra acceleration while boosting, on top of the engine's. (Until 2.2 this was the total, 24, and `accel` was a flat 11.) | 5–20 |
 | `brakeDecel` / `coastDecel` | 32 / 9 m/s² | Deceleration when braking / coasting above the target. | 20–45 / 4–15 |
 | `lateralSpeedLow` / `lateralSpeedHigh` ⚠️ | 11 / 15 m/s | Max sideways speed at low / top speed. Both go into `CarCapabilities`, and `High` feeds the spawner's gap maths. | 8–14 / 12–20 |
 | `lateralResponse` | 12 | Damping rate towards the target sideways speed (higher feels snappier). | 6–20 |
@@ -58,18 +61,33 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 
 ## Engine (`ENGINE`, `engine.ts`)
 
-Read by `engine/motor.ts`. **Not wired into the car yet**: changing these values has no effect in game until the gearbox lands (2.2), so they aren't in the dev panel yet. Units: rpm, N·m and kg·m².
+Read by `engine/motor.ts`, which drives the car through the gearbox (2.2). The scalars are in the dev panel (the torque curve isn't). Units: rpm, N·m and kg·m².
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
 | `idleRpm` | 850 | Speed the idle controller holds with no throttle. Also the floor while in gear (the clutch slips below it). | 600–1200 |
-| `redlineRpm` | 6500 | Red zone on the tachometer, and the auto-mode upshift point (2.2). | Below `limiterRpm` |
-| `limiterRpm` ⚠️ | 6800 | Fuel is cut at or above this. With the top gear it will set the car's top speed (2.2). | redline + 100–500 |
+| `redlineRpm` | 6500 | Red zone on the tachometer (2.7). `GEARBOX.upshiftRpm` must not be above it (a test checks). | Below `limiterRpm` |
+| `limiterRpm` ⚠️ | 6800 | Fuel is cut at or above this. With the top gear it caps the car's top speed (`gearedTopSpeed`, 270 km/h), which feeds the spawner. | redline + 100–500 |
 | `limiterHysteresis` | 300 rpm | Fuel comes back this far below the limiter (the size of the limiter bounce). | 100–600, and the fuel-back point must stay above idle |
 | `torqueCurve` | 430 N·m at 1000 → 760 N·m from 3000 to 4500 → 560 N·m at 6800 | Full-throttle crank torque as [rpm, N·m] points in rising rpm order, linear between them and flat beyond the ends. Peak power is about 420 kW (570 PS), at 6300 rpm. | Keep the points in order. A test checks this. |
 | `frictionIdle` / `frictionMax` | 25 / 110 N·m | Engine braking with the throttle closed, at idle and at the limiter. | 10–60 / 60–200 |
 | `inertia` | 0.6 kg·m² | How quickly the engine revs out of gear (during shifts). Lower revs faster. | 0.2–1.5 |
 | `idleThrottle` / `idleBand` | 0.5 / 150 rpm | The idle controller opens the throttle up to this much, reached this far below idle. | 0.2–1 / 50–400 |
+
+## Gearbox (`GEARBOX`, `gearbox.ts`)
+
+Read by `engine/gearbox.ts`. Everything is live in the dev panel, but the car's top speed (and so the spawner's gaps) is re-derived only at the next run.
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `ratios` ⚠️ | 3.3, 2.3, 1.75, 1.4, 1.16, 1.0 | Gear ratios, 1st to 6th. Each must be smaller than the one before. The top gear sets the geared top speed with `finalDrive` and `limiterRpm`. | Steps of 0.7–0.9 between gears. Too wide a step makes the box hunt (a test checks). |
+| `finalDrive` ⚠️ | 3.42 | Multiplies every gear. Higher accelerates harder but lowers the top speed. | 3.0–3.6. 6th at the limiter must stay at or above `PLAYER.nitroSpeed` (a test checks). |
+| `efficiency` | 0.9 | Fraction of crank torque that reaches the wheels. | 0.8–0.95 |
+| `wheelRadius` | 0.36 m | Driven wheel radius. | 0.3–0.4 |
+| `mass` | 1150 kg | Mass the drive force pushes. Lighter than a real GT on purpose, to keep the arcade pace (70 → 150 km/h in under 4 s, a test checks). | 900–1800 |
+| `shiftTime` | 0.18 s | Clutch-open time per shift (no drive). | 0.05–0.4 |
+| `upshiftRpm` / `downshiftRpm` | 6300 / 4000 | Auto-mode shift points at full throttle. | Up ≤ `redlineRpm`. Down must stay below up × the smallest ratio step. |
+| `cruiseUpshiftRpm` / `cruiseDownshiftRpm` | 3000 / 1500 | Auto-mode shift points with no throttle demand. Demand in between interpolates. | Same rule. Down must be above idle. |
 
 ## Lives and damage (`LIVES`, `scoring.ts`)
 

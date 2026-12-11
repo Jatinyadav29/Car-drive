@@ -4,6 +4,17 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M2 task 2.2: gearbox, and the engine drives the car
+- New `engine/gearbox.ts` and `config/gearbox.ts` (`GEARBOX`). It has a six-speed box with a final drive, wheel force through the gear, a clutch-open shift time (the engine lifts on upshifts and blips on downshifts), and an auto mode whose shift points move with throttle demand. Upshifts go one gear at a time, and downshifts skip straight to the right gear. `shiftTo()` is ready for manual mode (2.3).
+  **Why:** the second part of M2's drivetrain. It connects the 2.1 engine to the car.
+- **The car now accelerates with engine torque.** The target-speed model (ADR-002) still chooses the target, but the flat `PLAYER.accel` (11 m/s²) is gone. Acceleration is now wheel force over `GEARBOX.mass`, so it is strongest in low gears and fades towards top speed. `nitroAccel` is now extra on top of the engine (24 → 10 m/s²). Throttle demand comes from the speed gap (`throttleBand`, `minThrottle`), so the slowly rising cruise speed doesn't kick the box down. `game.drivetrain` exposes gear and rpm for the tachometer and engine audio (2.6–2.7).
+  Feel: at full throttle, 70 → 150 km/h takes 2.7 s (2.0 s before) and 70 → 205 km/h takes 5.2 s (3.4 s before), so the car pulls hard low down and fades near the top. After a hit the car climbs back more slowly. Braking and coasting are unchanged until drag lands (2.4).
+- `playerCapabilities().topSpeed` is now `min(nitroSpeed, geared top speed)`: top gear at the limiter, 270 km/h. If the gearing is shortened in the dev panel, the spawner's gaps (ADR-008) follow from the next run.
+- Dev panel: new `ENGINE`, `GEARBOX` and `GEARBOX.ratios` folders, and `throttleBand`/`minThrottle` in `PLAYER` (`accel` removed).
+- Fix: on the frame a run ended, `step()` still added score after the `gameOver` event, so the results screen could show one frame less than `game.stats`. Exposed by the new speeds in `wiring.test.ts`.
+- New `gearbox.test.ts` (tests 55 → 74): ratio order, nitro speed below the geared top, no shift hunting at any demand, positive drive at minimum throttle, speed↔rpm, shift refusal and timing, lift/blip, kickdown and short-shifting, a full run up the gears without passing the limiter, the arcade pace, determinism, and in-game cruise → kickdown → throttle speed and the coast-down to 1st after a crash.
+- `verify`: new check "the auto gearbox runs up the gears with the rpm in range" (38 checks). The dev-panel check now shields the car, because the engine can't climb from a stray hit back to 150 km/h within its 3 s wait. That failed 1 run in 3 before the change, and passed 3 of 3 after.
+
 ### M2 task 2.1: engine model
 - New `engine/motor.ts` (named "motor" so it isn't confused with the `engine/` folder) and `config/engine.ts` (`ENGINE`). It has a full-throttle torque curve ([rpm, N·m] points, linear between them), engine-braking friction that rises with rpm, an idle controller, a rev limiter with hysteresis, and free-revving against the engine's inertia when out of gear. `stepMotor()` takes the drivetrain's rpm while in gear, or `null` in neutral or mid-shift, and returns net crank torque. `powerAt()` gives kW, for the stat bars later (3.4).
   **Why:** this is the first part of M2's drivetrain. Gears, drag and nitro torque (2.2–2.4) build on it.

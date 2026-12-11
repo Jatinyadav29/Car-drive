@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5, and M2 tasks 2.0–2.1). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5, and M2 tasks 2.0–2.2). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -44,6 +44,7 @@ src/
     traffic.ts          obstacle pool, row spawner, lane changers, "no wall" guarantee
     capabilities.ts     CarCapabilities: top/lateral speed and brake floor the spawner sizes gaps from (ADR-008)
     motor.ts            the car's engine: torque curve, rpm, idle, rev limiter, engine braking (task 2.1)
+    gearbox.ts          gearbox and drivetrain: ratios, shifts, auto mode, wheel force (task 2.2)
     difficulty.ts       distance → difficulty level → spawn/speed params
     input.ts            keyboard + swipe/tap + hold buttons → InputState / actions
     audio.ts            Web Audio synth (engine, wind, ambience, event sounds)
@@ -53,6 +54,7 @@ src/
     game.test.ts        Vitest: difficulty, spawner, player, scoring, lives
     capabilities.test.ts Vitest: gap rule and no-wall guarantee for 4 capability profiles
     motor.test.ts       Vitest: torque curve, idle hold, rev limiter, in-gear and free-rev behaviour
+    gearbox.test.ts     Vitest: gearing sanity, no shift hunting, shift timing, auto mode, acceleration
   state/store.ts        zustand store: phase, settings, best record, quality tier
   state/phase.ts        app Phase (adds garage), transition table, transition()
   state/phase.test.ts   Vitest: every allowed and denied transition, store phase actions
@@ -156,16 +158,21 @@ The planned flow is **menu → garage → playing → paused → game over**. Th
 
 The car uses an arcade, target-speed model, not force-based physics (ADR-002). The code is in `Game.updatePlayer`.
 
-- **Longitudinal:** the target speed is picked by priority: nitro (265 km/h), then brake (1.25 × traffic flow speed), then throttle (205 km/h), then cruise (95 → 165 km/h, rising with difficulty). Speed `approach`es the target at `accel`, `nitroAccel`, `brakeDecel` or `coastDecel`.
+- **Longitudinal:** the target speed is picked by priority: nitro (265 km/h), then brake (1.25 × traffic flow speed), then throttle (205 km/h), then cruise (95 → 165 km/h, rising with difficulty). Below the target the car accelerates with engine torque through the gearbox (see below), plus `nitroAccel` while boosting. Above it, speed `approach`es the target at `brakeDecel` or `coastDecel`.
 - **Lateral:** the steer axis (−1…1) sets a target sideways speed, `lerp(11, 15 m/s)` by speed, reached by exponential damping. Swipes and taps set `laneTarget`, and a P-controller seeks the lane centre and snaps when closer than 8 cm. Manual steering cancels the lane target.
 - **Limits:** x is clamped to the road edge (minus the car's half-width and `edgeMargin`).
 - **Nitro:** needs 8% charge to start, drains 32%/s, regenerates 4.5%/s, and is refilled by near misses and close passes.
 - **Visuals** (`scene/Car.tsx`): the GLB is auto-oriented from the wheel bones and normalised to 2.1 m wide. Front bones steer, all wheels spin, and the body pitches and rolls with acceleration and lateral speed. Headlight spotlights, brake lamps (brighter when braking), a nitro flame and a blob shadow complete it. The measured footprint is sent back with `game.setCarSize()`.
 
-M2 replaces the longitudinal model with an engine, RPM and gearbox *(planned, tasks 2.2–2.5)*. The engine itself exists (task 2.1) but isn't wired into the car yet, because rpm depends on the gear ratio:
+### Engine and gearbox (M2)
+
+The target-speed model stays as the driver's intent. Since task 2.2 the acceleration towards it comes from the engine, through the gearbox. Drag, rolling resistance, engine braking on the car and nitro torque follow in 2.4, and manual shifting in 2.3.
 
 - **Engine** (`engine/motor.ts`, config `ENGINE`): `stepMotor(state, spec, throttle, coupledRpm, dt)` returns net crank torque. Full-throttle torque comes from an [rpm, N·m] curve (linear between points), and with the throttle closed the engine brakes with a friction torque that rises with rpm. In gear the drivetrain passes `coupledRpm` (wheel speed × ratio), and below idle the engine holds idle (slipping clutch). Out of gear (`null`) it revs freely against its inertia. An idle controller holds `idleRpm`, and the rev limiter cuts fuel at `limiterRpm` until revs fall `limiterHysteresis` below it. `redlineRpm` is for the tachometer and auto upshifts (2.2, 2.7).
-- The plan for 2.2 is to keep the target-speed model as the driver's intent, but take acceleration from engine torque through the gear instead of the constant `accel`. The car's `topSpeed` then has to come from the engine and gearing, so the spawner's guarantee (ADR-008) still holds.
+- **Gearbox** (`engine/gearbox.ts`, config `GEARBOX`): `game.drivetrain` holds the motor, the selected gear (1-based), the shift timer and the mode. `stepDrivetrain(d, spec, engine, speed, demand, dt)` runs every frame in every phase, so rpm and gear are always live for the HUD and audio (2.6, 2.7), and returns the forward acceleration: `wheelForce = torque × ratio × finalDrive × efficiency / wheelRadius`, over `mass`. Only positive force is applied. During a shift (`shiftTime`) the clutch is open: no force reaches the wheels, and the engine revs freely, lifting for an upshift and blipping for a downshift. Then it re-engages at the wheels' rpm.
+- **Throttle demand:** `(target − speed) / throttleBand`, clamped to `[minThrottle, 1]` while below target, and 0 at or above it. Nitro is always 1. A slowly rising cruise target therefore gives a light throttle and doesn't kick the box down every frame. `minThrottle` keeps net torque positive, so the car always reaches its target (a test checks this up to the limiter).
+- **Auto mode:** the shift points move with demand, from `cruiseUpshiftRpm`/`cruiseDownshiftRpm` (3000/1500) to `upshiftRpm`/`downshiftRpm` (6300/4000). Upshifts go one gear at a time. Downshifts (a kickdown, or the speed loss after a hit) jump straight to the highest gear at or above the downshift point. A test checks that no ratio step can cause shift hunting.
+- **Top speed:** `playerCapabilities().topSpeed` is `min(nitroSpeed, gearedTopSpeed)`, where the geared top speed is top gear at the limiter (270 km/h), so the spawner's gaps (ADR-008) always cover the fastest the car can go.
 
 ## Spawning
 
@@ -231,6 +238,7 @@ flowchart LR
     Traffic[traffic.ts<br/>pool · spawner · lane changes]
     Diff[difficulty.ts]
     Motor[motor.ts<br/>torque · rpm · limiter]
+    Gearbox[gearbox.ts<br/>gears · shifts · wheel force]
     Audio[audio.ts<br/>Web Audio synth]
     Storage[storage.ts]
     Math[math.ts · types.ts]
@@ -265,6 +273,7 @@ flowchart LR
   Canvas -- "update(game)" --> Audio
   Input -. sample .-> Canvas
   Game --> Traffic --> Diff
+  Game --> Gearbox --> Motor
   Game -- events --> Audio
   Game -- gameOver --> Wiring
   Store --> Storage

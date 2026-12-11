@@ -1,5 +1,5 @@
 import GUI from 'lil-gui';
-import { CAMERA, DIFFICULTY, EFFECTS, LIVES, NITRO, PLAYER, SCORING, WORLD } from '../config';
+import { CAMERA, DIFFICULTY, EFFECTS, ENGINE, GEARBOX, LIVES, NITRO, PLAYER, SCORING, WORLD } from '../config';
 import type { Game } from '../engine/game';
 
 /** Config objects are `as const` for the app, but plain objects at runtime: the panel writes to them. */
@@ -75,11 +75,24 @@ export function mountPanel(game: Game): () => void {
 
   section(gui, 'PLAYER', PLAYER, [
     ['cruiseSpeedStart', 50, 200], ['cruiseSpeedEnd', 80, 250], ['throttleSpeed', 120, 300],
-    ['nitroSpeed', 180, 360], ['accel', 2, 30, 0.5], ['nitroAccel', 5, 60, 0.5],
+    ['nitroSpeed', 180, 360], ['throttleBand', 0.5, 15, 0.5], ['minThrottle', 0, 1, 0.01], ['nitroAccel', 0, 40, 0.5],
     ['brakeDecel', 5, 60, 0.5], ['coastDecel', 1, 25, 0.5], ['lateralSpeedLow', 4, 25, 0.5],
     ['lateralSpeedHigh', 4, 30, 0.5], ['lateralResponse', 2, 30, 0.5], ['laneSeekGain', 0.5, 4, 0.1],
     ['hitboxScale', 0.5, 1.2, 0.01],
   ], ['cruiseSpeedStart', 'cruiseSpeedEnd', 'throttleSpeed', 'nitroSpeed']);
+  // Engine and gearbox: rpm and torque apply live; top speed (and so the
+  // spawner's gaps, ADR-008) is re-derived from the gearing at the next run.
+  section(gui, 'ENGINE', ENGINE, [
+    ['idleRpm', 500, 1500, 10], ['redlineRpm', 4000, 9000, 50], ['limiterRpm', 4000, 9500, 50],
+    ['limiterHysteresis', 0, 1000, 10], ['frictionIdle', 0, 100, 1], ['frictionMax', 0, 300, 1],
+    ['inertia', 0.1, 3, 0.05],
+  ]);
+  section(gui, 'GEARBOX', GEARBOX, [
+    ['finalDrive', 2, 5, 0.01], ['efficiency', 0.5, 1, 0.01], ['wheelRadius', 0.25, 0.5, 0.005],
+    ['mass', 600, 3000, 10], ['shiftTime', 0, 0.8, 0.01], ['upshiftRpm', 2000, 9000, 50],
+    ['downshiftRpm', 1000, 7000, 50], ['cruiseUpshiftRpm', 1500, 6000, 50], ['cruiseDownshiftRpm', 900, 4000, 50],
+  ]);
+  section(gui, 'GEARBOX.ratios', GEARBOX.ratios, GEARBOX.ratios.map((_, i): Row => [String(i), 0.5, 5, 0.01]));
   section(gui, 'NITRO', NITRO, [
     ['drainPerSec', 0.05, 1, 0.01], ['regenPerSec', 0, 0.3, 0.005],
     ['nearMissRefill', 0, 0.5, 0.01], ['closePassRefill', 0, 0.5, 0.01],

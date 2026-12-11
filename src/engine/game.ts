@@ -1,5 +1,7 @@
 import {
   CAMERA,
+  ENGINE,
+  GEARBOX,
   LANE_CENTERS,
   LIVES,
   NITRO,
@@ -10,6 +12,7 @@ import {
   SCORING,
 } from '../config';
 import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
+import { createDrivetrain, stepDrivetrain, type Drivetrain } from './gearbox';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
 import { approach, clamp, createRng, damp, type Rng } from './math';
 import { Traffic } from './traffic';
@@ -61,6 +64,8 @@ export class Game {
   params: DifficultyParams = difficultyParams(0);
   /** Lane chosen by a swipe; null when steering manually. */
   laneTarget: number | null = null;
+  /** Engine and gearbox (task 2.2). Runs in every phase, so rpm and gear are always live for the HUD and audio. */
+  drivetrain: Drivetrain = createDrivetrain(ENGINE);
 
   private readonly rng: Rng;
   readonly traffic: Traffic;
@@ -156,7 +161,8 @@ export class Game {
 
     if (this.phase === 'playing') {
       this.resolveContacts();
-      this.updateScore(dt);
+      // The last hit may have ended the run: no score after the gameOver event.
+      if (this.phase === 'playing') this.updateScore(dt);
     }
   }
 
@@ -169,6 +175,15 @@ export class Game {
     return this.params.flowSpeed * this.capabilities.minSpeedOverFlow;
   }
 
+  /**
+   * Throttle demand for a target speed: the gap over `throttleBand`, with a
+   * floor of `minThrottle` while below target. 0 at or above target.
+   */
+  private throttleDemand(speed: number, target: number) {
+    if (speed >= target) return 0;
+    return clamp((target - speed) / PLAYER.throttleBand, PLAYER.minThrottle, 1);
+  }
+
   private updatePlayer(dt: number, input: InputState) {
     const p = this.player;
     p.invuln = Math.max(0, p.invuln - dt);
@@ -178,6 +193,7 @@ export class Game {
     if (this.phase === 'menu') {
       p.boosting = false;
       p.braking = false;
+      stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, this.throttleDemand(p.speed, PLAYER.attractSpeed), dt);
       p.speed = damp(p.speed, PLAYER.attractSpeed, 1.5, dt);
       const weave = Math.sin(this.time * Math.PI * 2 * PLAYER.attractWeaveHz) * PLAYER.attractWeave;
       const prevX = p.x;
@@ -191,6 +207,7 @@ export class Game {
     if (this.phase === 'over') {
       p.boosting = false;
       p.braking = true;
+      stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, 0, dt);
       p.speed = approach(p.speed, 0, PLAYER.wreckDecel * dt);
       p.vx = damp(p.vx, 0, 6, dt);
       p.x += p.vx * dt;
@@ -215,8 +232,10 @@ export class Game {
         : input.throttle
           ? Math.min(PLAYER.throttleSpeed, caps.topSpeed)
           : this.params.cruiseSpeed;
+    const demand = p.boosting ? 1 : this.throttleDemand(p.speed, target);
+    const driveAccel = stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, demand, dt);
     if (p.speed < target) {
-      p.speed = approach(p.speed, target, (p.boosting ? PLAYER.nitroAccel : PLAYER.accel) * dt);
+      p.speed = approach(p.speed, target, (driveAccel + (p.boosting ? PLAYER.nitroAccel : 0)) * dt);
     } else {
       p.speed = approach(p.speed, target, (p.braking ? PLAYER.brakeDecel : PLAYER.coastDecel) * dt);
     }

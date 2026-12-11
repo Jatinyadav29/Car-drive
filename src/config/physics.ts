@@ -1,4 +1,4 @@
-/** The player car's handling (arcade target-speed model, ADR-002) and nitro. */
+/** The player car's handling (arcade target-speed model, ADR-002, driven by the engine and gearbox since 2.2) and nitro. */
 import { kmh } from './units';
 
 export const PLAYER = {
@@ -14,8 +14,16 @@ export const PLAYER = {
   nitroSpeed: kmh(265),
   /** Holding brake, as a fraction of traffic flow speed (always faster than traffic). */
   brakeSpeedOverFlow: 1.25,
-  accel: 11,
-  nitroAccel: 24,
+  /**
+   * Below its target speed the car accelerates with engine torque through the
+   * gearbox (task 2.2). Throttle demand is the speed gap over `throttleBand`
+   * (so small cruise-speed ramps don't kick the box down), never less than
+   * `minThrottle` while below target, so the car always reaches it.
+   */
+  throttleBand: 3,
+  minThrottle: 0.2,
+  /** Extra acceleration while boosting, on top of the engine's (nitro torque arrives in 2.4). */
+  nitroAccel: 10,
   brakeDecel: 32,
   /** Natural deceleration when above target speed without braking. */
   coastDecel: 9,

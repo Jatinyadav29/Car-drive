@@ -22,6 +22,8 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - (+) The spawner can reason about worst-case speeds (`nitroSpeed`, `lateralSpeedHigh`) to guarantee a free lane.
 - (−) No real drivetrain feel. M2 adds an engine/gearbox model *on top of* this for longitudinal speed. The spawner's safety maths must then use the car's real top speed and lateral speed (see ADR-008).
 
+**Update (task 2.2):** done as planned. Input still picks the target speed, but the acceleration towards it is engine torque through the gearbox (`engine/gearbox.ts`), and `topSpeed` is capped by the gearing at the limiter. Deceleration (brake, coast) stays target-based until drag and rolling resistance (2.4).
+
 ## ADR-003: zustand for UI state only; per-frame values bypass React
 **Status:** Accepted
 **Decision:** The zustand store holds phase, settings, best record and load state. Values that change every frame (speed, score, nitro) are read from `game` and written to the DOM through refs in a `requestAnimationFrame` loop (`Hud.tsx`).

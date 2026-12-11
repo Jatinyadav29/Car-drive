@@ -57,6 +57,8 @@ The first obstacle is 140 m ahead. Every row leaves at least one lane open, and 
 | Nitro | 265 km/h |
 | Brake | 1.25 × traffic speed (always faster than traffic) |
 
+The car gets to its target speed through a six-speed automatic gearbox. It pulls hardest in low gears and shifts up near 6300 rpm under full throttle, or early when cruising. Pressing the throttle while cruising kicks it down a few gears. Nitro adds a boost on top of the engine. *(Manual shifting is planned in 2.3, and the tachometer in 2.7.)*
+
 **Nitro:** the tank starts full. It needs 8% to start a boost, drains 32%/s and regenerates 4.5%/s. Each near miss adds 10% and each close pass adds 5%.
 
 ## Scoring

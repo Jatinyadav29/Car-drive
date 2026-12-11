@@ -117,7 +117,7 @@ async function sample(page, ms) {
 const G = (page, fn) => page.evaluate(fn);
 const state = (page) => G(page, () => {
   const g = window.__game;
-  return { phase: g.phase, x: g.player.x, speed: g.player.speed, lives: g.player.lives, boosting: g.player.boosting, combo: g.combo, score: g.stats.score, distance: g.stats.distance, nearMisses: g.stats.nearMisses, laneTarget: g.laneTarget };
+  return { phase: g.phase, x: g.player.x, speed: g.player.speed, lives: g.player.lives, boosting: g.player.boosting, combo: g.combo, score: g.stats.score, distance: g.stats.distance, nearMisses: g.stats.nearMisses, laneTarget: g.laneTarget, gear: g.drivetrain.gear, rpm: g.drivetrain.motor.rpm };
 });
 
 async function waitReady(page) {
@@ -205,6 +205,7 @@ try {
     await page.screenshot({ path: `${OUT}/02-driving.png` });
     const s1 = await state(page);
     check('throttle raises speed above cruise', s1.speed * 3.6 > 150, `${(s1.speed * 3.6).toFixed(0)} km/h`);
+    check('the auto gearbox runs up the gears with the rpm in range', s1.gear >= 3 && s1.rpm > 850 && s1.rpm < 6820, `gear ${s1.gear}, ${s1.rpm.toFixed(0)} rpm`);
 
     // Q/E lane hop
     const lane0 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
@@ -370,6 +371,9 @@ try {
     await page.waitForTimeout(100);
     const afterKey = (await state(page)).phase;
     await field.fill('150');
+    // Shielded: a stray hit drops the car to the brake floor, and the engine
+    // (2.2) can't climb back to 150 km/h inside the wait.
+    await G(page, () => { window.__game.player.invuln = 5; });
     await field.press('Enter');
     await page.waitForTimeout(3000);
     const tuned = await state(page);

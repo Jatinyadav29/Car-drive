@@ -1,4 +1,5 @@
-import { PLAYER } from '../config';
+import { ENGINE, GEARBOX, PLAYER } from '../config';
+import { gearedTopSpeed } from './gearbox';
 import { clamp, lerp } from './math';
 
 /**
@@ -18,12 +19,14 @@ export interface CarCapabilities {
 }
 
 /**
- * The capabilities of the current (single) player car, read from `PLAYER`.
- * Read at call time, so dev-panel edits apply from the next run.
+ * The capabilities of the current (single) player car, read from `PLAYER`,
+ * `ENGINE` and `GEARBOX`. Top speed is the nitro target, or lower if the
+ * gearing hits the rev limiter first. Read at call time, so dev-panel edits
+ * apply from the next run.
  */
 export function playerCapabilities(): CarCapabilities {
   return {
-    topSpeed: PLAYER.nitroSpeed,
+    topSpeed: Math.min(PLAYER.nitroSpeed, gearedTopSpeed(GEARBOX, ENGINE)),
     lateralSpeedLow: PLAYER.lateralSpeedLow,
     lateralSpeedHigh: PLAYER.lateralSpeedHigh,
     minSpeedOverFlow: PLAYER.brakeSpeedOverFlow,
