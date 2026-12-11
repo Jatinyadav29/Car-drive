@@ -4,6 +4,16 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M2 task 2.3: manual gearbox, and gear buttons on touch
+- **Manual mode.** New setting **Gearbox: Auto / Manual** (start screen and pause menu, saved in `bnr.settings.v2` as `transmission`; older saves default to auto). In manual, Z / X shift down / up and the box never shifts by itself. `app/wiring.ts` copies the setting into `game.shiftMode`, which applies only while `playing`: the menu attract mode and the wreck after game over still shift by themselves.
+  **Why:** the third part of M2's drivetrain. 2.2 left `shiftTo()` ready for it.
+- New `manualShift()` in `engine/gearbox.ts`: one gear up or down, and a downshift that would put the engine past the limiter is refused. `game.requestShift(±1)` keeps one request made mid-shift and makes it when the clutch closes, so a quick double tap goes down two gears.
+- **Touch:** with manual on, −/+ paddle buttons sit above Brake and Nitro in portrait and beside them (inboard) in landscape. They fire on touch-down through the new `input.trigger()`, and they don't count as lane taps.
+- HUD: a minimal gear readout at the top-left of the speedo (`A4` / `M4`). It dims during a shift and turns red on the limiter. The tachometer (2.7) replaces it.
+- Fix: nitro's extra acceleration ignored the gear, so in manual mode a boost could push the car past a lower gear's limiter. It is now dropped while the limiter cuts in an engaged gear below top. Top gear is still capped by the car's top speed (ADR-008), so auto mode is unchanged.
+- Tests 74 → 83: over-rev refusal, range limits, no self-shifting on the limiter, no boosting past a gear's top speed, requests only during a manual run, the mid-shift queue, handing back to auto in the menu, a tall gear pulling weaker, and the wiring of the setting.
+- `verify` 38 → 43 checks: picking Manual in the pause menu (and that it persists), X / Z shifting, no gear buttons in auto, the + and − touch buttons (and that they aren't read as lane taps). Both layout-overlap checks now include the gear buttons; the first landscape run found Brake overlapping the speedo, which led to the side-by-side landscape layout.
+
 ### M2 task 2.2: gearbox, and the engine drives the car
 - New `engine/gearbox.ts` and `config/gearbox.ts` (`GEARBOX`). It has a six-speed box with a final drive, wheel force through the gear, a clutch-open shift time (the engine lifts on upshifts and blips on downshifts), and an auto mode whose shift points move with throttle demand. Upshifts go one gear at a time, and downshifts skip straight to the right gear. `shiftTo()` is ready for manual mode (2.3).
   **Why:** the second part of M2's drivetrain. It connects the 2.1 engine to the car.

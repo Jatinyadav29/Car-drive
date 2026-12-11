@@ -69,6 +69,14 @@ describe('engine ↔ store wiring', () => {
     expect(s.lastRun?.score).toBe(Math.round(game.stats.score));
   });
 
+  it('applies the gearbox setting to the engine', () => {
+    expect(game.shiftMode).toBe('auto');
+    store.getState().updateSettings({ transmission: 'manual' });
+    expect(game.shiftMode).toBe('manual');
+    store.getState().updateSettings({ transmission: 'auto' });
+    expect(game.shiftMode).toBe('auto');
+  });
+
   it('stops applying changes once unwired', () => {
     unwire();
     store.getState().startRun();

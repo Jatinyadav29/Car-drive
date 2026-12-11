@@ -249,6 +249,33 @@ try {
     await page.waitForTimeout(300);
     check('Esc resumes', (await state(page)).phase === 'playing');
 
+    // Manual gearbox (2.3): pick it in the pause menu, then shift with X / Z.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    await page.getByRole('radiogroup', { name: 'Gearbox' }).getByRole('radio', { name: 'Manual' }).click();
+    const savedMode = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.settings.v2') || '{}').transmission);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    // Start from 5th, so both shifts are real (the car is usually in 6th by now).
+    await G(page, () => { const g = window.__game; g.player.invuln = 6; g.drivetrain.gear = 5; g.drivetrain.shiftTimer = 0; });
+    const g0 = (await state(page)).gear;
+    await page.keyboard.press('KeyX');
+    await page.waitForTimeout(400);
+    const g1 = (await state(page)).gear;
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(2500);
+    await page.keyboard.up('KeyW');
+    const g2 = await state(page);
+    const gearText = await page.textContent('.gear-readout');
+    check('manual gearbox: the setting persists, X shifts up, and the box never shifts by itself',
+      savedMode === 'manual' && g0 === 5 && g1 === 6 && g2.gear === g1 && gearText === `M${g1}`,
+      `${savedMode}, ${g0} → ${g1} → ${g2.gear}, HUD ${gearText}, ${g2.rpm.toFixed(0)} rpm`);
+    await page.keyboard.press('KeyZ');
+    await page.waitForTimeout(400);
+    const g3 = (await state(page)).gear;
+    check('manual gearbox: Z shifts down', g3 === g1 - 1, `${g1} → ${g3}`);
+    await G(page, () => window.__store.getState().updateSettings({ transmission: 'auto' }));
+
     // Tab hidden → auto pause
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { value: true, configurable: true });
@@ -456,9 +483,31 @@ try {
     await touch('touchEnd');
     check('mobile: holding Brake brakes', braking);
 
+    // Manual gearbox: −/+ buttons appear above Brake and Nitro and shift on touch-down.
+    check('mobile: no gear buttons in auto mode', (await page.locator('.shift-btn').count()) === 0);
+    await G(page, () => window.__store.getState().updateSettings({ transmission: 'manual' }));
+    await page.waitForTimeout(400);
+    await G(page, () => { const d = window.__game.drivetrain; d.gear = 4; d.shiftTimer = 0; });
+    const mg0 = (await state(page)).gear;
+    const up = await page.locator('.shift-btn.up').boundingBox();
+    const laneBeforeShift = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    await touch('touchStart', up.x + up.width / 2, up.y + up.height / 2);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    const mg1 = (await state(page)).gear;
+    const laneAfterShift = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    check('mobile: the + button shifts up (and is not read as a lane tap)', mg0 === 4 && mg1 === 5 && laneAfterShift === laneBeforeShift, `${mg0} → ${mg1}`);
+    const dn = await page.locator('.shift-btn.down').boundingBox();
+    await touch('touchStart', dn.x + dn.width / 2, dn.y + dn.height / 2);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    const mg2 = (await state(page)).gear;
+    check('mobile: the − button shifts down', mg2 === mg1 - 1, `${mg1} → ${mg2}`);
+    await page.screenshot({ path: `${OUT}/15-mobile-manual.png` });
+
     // Layout: nothing overlapping between HUD blocks and touch buttons
     const overlap = await page.evaluate(() => {
-      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn', '.shift-btn.up', '.shift-btn.down'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
       const hits = [];
       for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
         const [na, a] = els[i]; const [nb, b] = els[j];
@@ -471,6 +520,8 @@ try {
     await ctx.close();
 
     const ctx2 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    // Manual mode, so the layout check covers the gear buttons too.
+    await ctx2.addInitScript(() => localStorage.setItem('bnr.settings.v2', JSON.stringify({ transmission: 'manual' })));
     const p2 = await ctx2.newPage();
     await p2.goto(URL);
     await waitReady(p2);
@@ -480,7 +531,7 @@ try {
     await p2.waitForTimeout(2500);
     await p2.screenshot({ path: `${OUT}/13-mobile-landscape-playing.png` });
     const overlapL = await p2.evaluate(() => {
-      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn', '.shift-btn.up', '.shift-btn.down'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
       const hits = [];
       for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
         const [na, a] = els[i]; const [nb, b] = els[j];

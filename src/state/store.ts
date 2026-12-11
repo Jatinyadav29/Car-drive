@@ -8,12 +8,15 @@ export type { Phase } from './phase';
 
 export type CameraView = 'chase' | 'hood';
 export type QualitySetting = 'auto' | QualityTier;
+export type Transmission = 'auto' | 'manual';
 
 export interface Settings {
   muted: boolean;
   quality: QualitySetting;
   camera: CameraView;
   reducedMotion: boolean;
+  /** Gearbox mode (task 2.3). Older saved settings lack it and get the default. */
+  transmission: Transmission;
 }
 
 export interface BestRecord {
@@ -31,6 +34,7 @@ const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   camera: 'chase',
   reducedMotion: prefersReducedMotion,
+  transmission: 'auto',
 };
 
 const EMPTY_BEST: BestRecord = { score: 0, distance: 0, topSpeed: 0, bestCombo: 0 };

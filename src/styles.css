@@ -651,6 +651,28 @@ kbd {
   background: linear-gradient(90deg, var(--nitro), #e8f6ff);
 }
 
+/* Gear readout, top-left of the speedo (A = auto, M = manual). Task 2.7 replaces it with a tachometer. */
+.gear-readout {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  transition: opacity 0.1s;
+}
+
+.gear-readout.shifting {
+  opacity: 0.4;
+}
+
+.gear-readout.limiter {
+  color: var(--danger);
+}
+
 /* full-screen effects */
 .speedlines,
 .hitflash {
@@ -770,6 +792,30 @@ kbd {
   height: 96px;
 }
 
+.touch-column {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+.shift-btn {
+  pointer-events: auto;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 1.6rem;
+  line-height: 1;
+  touch-action: none;
+}
+
+.shift-btn.pressed,
 .hold-btn.pressed {
   background: rgba(255, 255, 255, 0.2);
   transform: scale(0.94);
@@ -852,6 +898,16 @@ kbd {
 
   .swipe-hint {
     display: none;
+  }
+
+  /* Gear buttons sit beside Brake and Nitro (inboard), so the columns stay short. */
+  .touch-column {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+
+  .touch-column:first-child .shift-btn {
+    order: 1;
   }
 
   .modal-card {

@@ -37,6 +37,7 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 | Throttle | ↑ / W | (always cruising) |
 | Brake | ↓ / S | Hold **Brake** |
 | Nitro | Space / Shift | Hold **Nitro** |
+| Shift down / up (manual gearbox) | Z / X | **−** / **+** buttons |
 | Pause | Esc / P | ⏸ button |
 | Mute | M | 🔊 button |
 | Camera | C | Settings |
@@ -73,7 +74,7 @@ Measured on the same machine with the same scripts: Lighthouse 12, plus a headle
 | Game-over top speed | always "0 km/h" (bug) | real value |
 | Model author credited | ✗ | ✓ |
 
-The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through 37 checks: keyboard and touch controls, the garage and menu flow, the dev tools panel, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
+The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through 43 checks: keyboard and touch controls, the manual gearbox, the garage and menu flow, the dev tools panel, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
 
 ## Stack
 

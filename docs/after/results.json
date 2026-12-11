@@ -2,7 +2,7 @@
   "checks": {
     "loads and enables Drive": {
       "ok": true,
-      "detail": "1710 ms"
+      "detail": "1682 ms"
     },
     "garage: opens over the attract mode": {
       "ok": true,
@@ -30,11 +30,11 @@
     },
     "the auto gearbox runs up the gears with the rpm in range": {
       "ok": true,
-      "detail": "gear 6, 5081 rpm"
+      "detail": "gear 6, 5080 rpm"
     },
     "Q/E hops one lane": {
       "ok": true,
-      "detail": "0 → 1"
+      "detail": "1 → 0"
     },
     "Space boosts with nitro": {
       "ok": true,
@@ -46,7 +46,7 @@
     },
     "near misses register and build a combo": {
       "ok": true,
-      "detail": "9 near misses, score 3179"
+      "detail": "12 near misses, score 5206"
     },
     "Esc pauses: simulation frozen and menu shown": {
       "ok": true,
@@ -55,6 +55,14 @@
     "Esc resumes": {
       "ok": true,
       "detail": ""
+    },
+    "manual gearbox: the setting persists, X shifts up, and the box never shifts by itself": {
+      "ok": true,
+      "detail": "manual, 5 → 6 → 6, HUD M6, 5134 rpm"
+    },
+    "manual gearbox: Z shifts down": {
+      "ok": true,
+      "detail": "6 → 5"
     },
     "hiding the tab auto-pauses": {
       "ok": true,
@@ -70,7 +78,7 @@
     },
     "three hits end the run with a results screen": {
       "ok": true,
-      "detail": "BODYWORK SPENT | RUN OVER | 4,464 | NEW BEST | DISTANCE | 2.07 km | TOP SPEED | 265 km/h | NEAR MISSES | 11 | BEST COMBO | 8 | DRIVE AGAIN |"
+      "detail": "BODYWORK SPENT | RUN OVER | 6,837 | NEW BEST | DISTANCE | 2.41 km | TOP SPEED | 265 km/h | NEAR MISSES | 13 | BEST COMBO | 12 | DRIVE AGAIN "
     },
     "game over shows the real top speed (old bug: always 0)": {
       "ok": true,
@@ -78,7 +86,7 @@
     },
     "high score saved to localStorage": {
       "ok": true,
-      "detail": "{\"score\":4464,\"distance\":2067.721540713581,\"topSpeed\":73.61111111111111,\"bestCombo\":8}"
+      "detail": "{\"score\":6837,\"distance\":2411.8528988546636,\"topSpeed\":73.61111111111111,\"bestCombo\":12}"
     },
     "R restarts from game over": {
       "ok": true,
@@ -86,11 +94,11 @@
     },
     "best score shown after reload": {
       "ok": true,
-      "detail": "Best 4,464 · 2.07 km · 265 km/h"
+      "detail": "Best 6,837 · 2.41 km · 265 km/h"
     },
     "no heap growth across 5 runs": {
       "ok": true,
-      "detail": "31.4 → 30.9 MB"
+      "detail": "21.4 → 20.3 MB"
     },
     "no console errors (desktop)": {
       "ok": true,
@@ -140,6 +148,18 @@
       "ok": true,
       "detail": ""
     },
+    "mobile: no gear buttons in auto mode": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: the + button shifts up (and is not read as a lane tap)": {
+      "ok": true,
+      "detail": "4 → 5"
+    },
+    "mobile: the − button shifts down": {
+      "ok": true,
+      "detail": "5 → 4"
+    },
     "mobile: HUD and touch buttons do not overlap": {
       "ok": true,
       "detail": ""
@@ -154,43 +174,43 @@
     }
   },
   "perf": {
-    "loadToPlayableMs": 1710,
+    "loadToPlayableMs": 1682,
     "menu": {
       "fps": 60,
-      "p95FrameMs": 16.8,
+      "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
       "drawCalls": 53,
-      "heapMB": 19.1
+      "heapMB": 20.5
     },
     "nitro": {
       "fps": 60,
-      "p95FrameMs": 16.7,
+      "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
-      "drawCalls": 50,
-      "heapMB": 18.9
+      "drawCalls": 56,
+      "heapMB": 23.8
     },
     "cruise": {
-      "fps": 60,
-      "p95FrameMs": 16.7,
-      "maxFrameMs": 16.8,
-      "drawCalls": 63,
-      "heapMB": 19.4
+      "fps": 58.4,
+      "p95FrameMs": 16.8,
+      "maxFrameMs": 100.1,
+      "drawCalls": 62,
+      "heapMB": 19.8
     },
     "heapAcrossRestartsMB": [
-      31.4,
-      30.9
+      21.4,
+      20.3
     ],
     "tier_high": {
       "fps": 60,
-      "p95FrameMs": 16.8,
+      "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
-      "drawCalls": 66,
-      "heapMB": 22.9
+      "drawCalls": 64,
+      "heapMB": 23.1
     },
     "tier_high_long": [
       {
-        "ms": 100,
-        "at": 578,
+        "ms": 117,
+        "at": 602,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -198,8 +218,8 @@
         "level": 0
       },
       {
-        "ms": 150,
-        "at": 961,
+        "ms": 167,
+        "at": 986,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -211,13 +231,13 @@
       "fps": 60,
       "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
-      "drawCalls": 57,
-      "heapMB": 19.2
+      "drawCalls": 65,
+      "heapMB": 23.5
     },
     "tier_medium_long": [
       {
-        "ms": 117,
-        "at": 587,
+        "ms": 100,
+        "at": 558,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -226,7 +246,7 @@
       },
       {
         "ms": 150,
-        "at": 971,
+        "at": 942,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -236,15 +256,15 @@
     ],
     "tier_low": {
       "fps": 60,
-      "p95FrameMs": 16.7,
+      "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
-      "drawCalls": 42,
-      "heapMB": 24.6
+      "drawCalls": 44,
+      "heapMB": 22.4
     },
     "tier_low_long": [
       {
         "ms": 117,
-        "at": 606,
+        "at": 590,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -253,7 +273,7 @@
       },
       {
         "ms": 100,
-        "at": 939,
+        "at": 907,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -266,100 +286,100 @@
       "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
       "drawCalls": 56,
-      "heapMB": 21.1
+      "heapMB": 21.6
     }
   },
   "diagnostics": {
     "desktop": [
       [
-        95,
+        175,
         "phase",
         "menu"
       ],
       [
-        1639,
+        1640,
         "phase",
         "playing"
       ],
       [
-        1811,
+        1792,
         "phase",
         "paused"
       ],
       [
-        2248,
+        2191,
         "phase",
         "menu"
       ],
       [
-        2423,
+        2357,
         "phase",
         "playing"
       ],
       [
-        2573,
+        2510,
         "phase",
         "paused"
       ],
       [
-        2973,
+        2923,
         "phase",
         "menu"
       ],
       [
-        3122,
+        3074,
         "phase",
         "playing"
       ],
       [
-        3273,
+        3224,
         "phase",
         "paused"
       ],
       [
-        3673,
+        3623,
         "phase",
         "menu"
       ],
       [
-        3822,
+        3773,
         "phase",
         "playing"
       ],
       [
-        3973,
+        3924,
         "phase",
         "paused"
       ],
       [
-        4890,
+        4324,
         "phase",
         "menu"
       ],
       [
-        5281,
+        4473,
         "phase",
         "playing"
       ],
       [
-        5505,
+        4624,
         "phase",
         "paused"
       ],
       [
-        5939,
+        5540,
         "phase",
         "menu"
       ]
     ],
     "devTools": [
       [
-        660,
+        46,
         "phase",
         "menu"
       ],
       [
-        3181,
+        2459,
         "phase",
         "playing"
       ]
@@ -368,8 +388,8 @@
   "desktopErrors": [],
   "longFrames": [
     {
-      "ms": 117,
-      "at": 622,
+      "ms": 133,
+      "at": 722,
       "phase": "menu",
       "boost": false,
       "speed": 70,
@@ -377,8 +397,8 @@
       "level": 0
     },
     {
-      "ms": 233,
-      "at": 1072,
+      "ms": 167,
+      "at": 1089,
       "phase": "menu",
       "boost": false,
       "speed": 70,

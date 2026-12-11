@@ -226,7 +226,7 @@ Keep the sum of the gains well under 1. A compressor (−14 dB, 4:1) catches pea
 
 ## Input (`CONTROLS`, `input.ts`)
 
-Key bindings use `KeyboardEvent.code` arrays. Gesture thresholds:
+Key bindings use `KeyboardEvent.code` arrays. `shiftUp` / `shiftDown` (X / Z, task 2.3) act only with the manual gearbox. Gesture thresholds:
 
 | Key | Value | Safe range |
 |---|---|---|
@@ -237,5 +237,5 @@ Key bindings use `KeyboardEvent.code` arrays. Gesture thresholds:
 
 | Key | Value | Notes |
 |---|---|---|
-| `STORAGE_KEYS.best` / `settings` | `bnr.best.v2` / `bnr.settings.v2` | Bump the version if the shape changes incompatibly. `loadJSON` merges over the defaults, so adding fields is safe. |
+| `STORAGE_KEYS.best` / `settings` | `bnr.best.v2` / `bnr.settings.v2` | Bump the version if the shape changes incompatibly. `loadJSON` merges over the defaults, so adding fields is safe (`transmission`, 2.3, defaults to `'auto'` for older saves). |
 | `ASSETS.carModel` / `carModelBytes` | `/models/blue-train-v2.glb` / 2,015,948 | Byte count drives the load-progress bar. Rename the file whenever it changes (it is cached as immutable). |

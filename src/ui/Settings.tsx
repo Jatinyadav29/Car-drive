@@ -79,6 +79,15 @@ export function Settings() {
         onChange={set('camera')}
       />
       <Segmented
+        label="Gearbox"
+        value={settings.transmission}
+        options={[
+          { value: 'auto', label: 'Auto' },
+          { value: 'manual', label: 'Manual' },
+        ]}
+        onChange={set('transmission')}
+      />
+      <Segmented
         label="Motion"
         value={settings.reducedMotion}
         options={[

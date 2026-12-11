@@ -1,6 +1,6 @@
 # Known issues
 
-**State:** v2.0.0 plus M1 (tasks 1.1–1.5) and M2 tasks 2.0–2.2. Tests (74/74), lint, typecheck and build pass, and the last `npm run verify` runs passed 38/38 checks (3 runs in a row).
+**State:** v2.0.0 plus M1 (tasks 1.1–1.5) and M2 tasks 2.0–2.3. Tests (83/83), lint, typecheck and build pass, and the last `npm run verify` run passed 43/43 checks (repeat runs for flakiness still to do).
 The issues from the original live build are listed in [REVERSE_ENGINEERING.md](../REVERSE_ENGINEERING.md) §4, and most were fixed in v2.0 (see [CHANGELOG.md](CHANGELOG.md)).
 
 **Severity:**

@@ -33,12 +33,13 @@ export function Hud() {
     flash: createRef<HTMLDivElement>(),
     popups: createRef<HTMLDivElement>(),
     speedlines: createRef<HTMLDivElement>(),
+    gear: createRef<HTMLSpanElement>(),
   }));
 
 
   useEffect(() => {
     let raf = 0;
-    const last = { score: '', speed: '', dist: '', lives: -1, mult: '' };
+    const last = { score: '', speed: '', dist: '', lives: -1, mult: '', gear: '' };
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const p = game.player;
@@ -48,6 +49,13 @@ export function Hud() {
       if (speed !== last.speed && refs.speed.current) refs.speed.current.textContent = last.speed = speed;
       const dist = formatKm(game.stats.distance);
       if (dist !== last.dist && refs.dist.current) refs.dist.current.textContent = last.dist = dist;
+
+      // A minimal gear readout until the tachometer lands (2.7); manual mode needs it now.
+      const d = game.drivetrain;
+      const gear = `${d.mode === 'manual' ? 'M' : 'A'}${d.gear}`;
+      if (gear !== last.gear && refs.gear.current) refs.gear.current.textContent = last.gear = gear;
+      refs.gear.current?.classList.toggle('shifting', d.shiftTimer > 0);
+      refs.gear.current?.classList.toggle('limiter', d.motor.limiter);
 
       const frac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
       refs.arc.current?.setAttribute('stroke-dashoffset', String(ARC_LENGTH * (1 - frac)));
@@ -145,6 +153,9 @@ export function Hud() {
             <path d="M18 74 A52 52 0 0 1 122 74" className="arc-bg" />
             <path ref={refs.arc} d="M18 74 A52 52 0 0 1 122 74" className="arc" strokeDasharray={`${ARC_LENGTH} ${ARC_LENGTH}`} />
           </svg>
+          <span className="gear-readout" ref={refs.gear} aria-label="Gear">
+            A1
+          </span>
           <div className="speed-readout">
             <span ref={refs.speed}>0</span>
             <em>km/h</em>

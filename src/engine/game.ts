@@ -12,7 +12,7 @@ import {
   SCORING,
 } from '../config';
 import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
-import { createDrivetrain, stepDrivetrain, type Drivetrain } from './gearbox';
+import { createDrivetrain, manualShift, stepDrivetrain, topGear, type Drivetrain, type ShiftMode } from './gearbox';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
 import { approach, clamp, createRng, damp, type Rng } from './math';
 import { Traffic } from './traffic';
@@ -66,6 +66,13 @@ export class Game {
   laneTarget: number | null = null;
   /** Engine and gearbox (task 2.2). Runs in every phase, so rpm and gear are always live for the HUD and audio. */
   drivetrain: Drivetrain = createDrivetrain(ENGINE);
+  /**
+   * The driver's gearbox choice (task 2.3). It applies only while a run is on:
+   * the menu attract mode and the wreck after game over always shift by themselves.
+   */
+  shiftMode: ShiftMode = 'auto';
+  /** A manual shift asked for mid-shift, made as soon as the clutch closes: 0 none, +1 up, -1 down. */
+  private queuedShift: -1 | 0 | 1 = 0;
 
   private readonly rng: Rng;
   readonly traffic: Traffic;
@@ -110,6 +117,7 @@ export class Game {
     this.comboTimer = 0;
     this.multiplier = 1;
     this.laneTarget = null;
+    this.queuedShift = 0;
     this.level = 0;
     this.params = difficultyParams(0);
     this.traffic.reset(caps);
@@ -136,6 +144,20 @@ export class Game {
     if (this.phase !== 'playing') return;
     const base = this.laneTarget ?? this.nearestLane(this.player.x);
     this.laneTarget = clamp(base + direction, 0, ROAD.laneCount - 1);
+  }
+
+  /**
+   * Manual mode: one gear up (+1) or down (-1). Only during a run in manual
+   * mode. Asked for mid-shift, it waits for the current shift to finish (one
+   * request is kept). Returns whether the shift started or was queued.
+   */
+  requestShift(dir: -1 | 1): boolean {
+    if (this.phase !== 'playing' || this.shiftMode !== 'manual') return false;
+    if (this.drivetrain.shiftTimer > 0) {
+      this.queuedShift = dir;
+      return true;
+    }
+    return manualShift(this.drivetrain, GEARBOX, ENGINE, this.player.speed, dir);
   }
 
   nearestLane(x: number) {
@@ -193,6 +215,7 @@ export class Game {
     if (this.phase === 'menu') {
       p.boosting = false;
       p.braking = false;
+      this.drivetrain.mode = 'auto';
       stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, this.throttleDemand(p.speed, PLAYER.attractSpeed), dt);
       p.speed = damp(p.speed, PLAYER.attractSpeed, 1.5, dt);
       const weave = Math.sin(this.time * Math.PI * 2 * PLAYER.attractWeaveHz) * PLAYER.attractWeave;
@@ -207,6 +230,7 @@ export class Game {
     if (this.phase === 'over') {
       p.boosting = false;
       p.braking = true;
+      this.drivetrain.mode = 'auto';
       stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, 0, dt);
       p.speed = approach(p.speed, 0, PLAYER.wreckDecel * dt);
       p.vx = damp(p.vx, 0, 6, dt);
@@ -233,9 +257,21 @@ export class Game {
           ? Math.min(PLAYER.throttleSpeed, caps.topSpeed)
           : this.params.cruiseSpeed;
     const demand = p.boosting ? 1 : this.throttleDemand(p.speed, target);
+    const d = this.drivetrain;
+    d.mode = this.shiftMode;
+    if (d.mode === 'auto') this.queuedShift = 0;
+    else if (this.queuedShift !== 0 && d.shiftTimer <= 0) {
+      manualShift(d, GEARBOX, ENGINE, p.speed, this.queuedShift);
+      this.queuedShift = 0;
+    }
     const driveAccel = stepDrivetrain(this.drivetrain, GEARBOX, ENGINE, p.speed, demand, dt);
     if (p.speed < target) {
-      p.speed = approach(p.speed, target, (driveAccel + (p.boosting ? PLAYER.nitroAccel : 0)) * dt);
+      // Nitro's extra push stops while the limiter cuts in an engaged lower
+      // gear, so a manual driver can't boost past that gear's top speed. Top
+      // gear is left to `caps.topSpeed`, which stays the cap (ADR-008).
+      const limited = d.shiftTimer <= 0 && d.motor.limiter && d.gear < topGear(GEARBOX);
+      const nitroAccel = p.boosting && !limited ? PLAYER.nitroAccel : 0;
+      p.speed = approach(p.speed, target, (driveAccel + nitroAccel) * dt);
     } else {
       p.speed = approach(p.speed, target, (p.braking ? PLAYER.brakeDecel : PLAYER.coastDecel) * dt);
     }

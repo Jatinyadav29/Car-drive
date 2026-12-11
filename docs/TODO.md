@@ -51,7 +51,13 @@
   - [x] *(new)* Fix: no score after the `gameOver` event on the run's last frame
   - [x] *(new)* `verify` gearbox check, and shield the dev-panel speed check from stray hits
   - [ ] *(new)* Playtest the feel in the browser (recovery after a hit is slower now) and tune `mass`/`finalDrive` if needed
-- [ ] **2.3** Manual mode, and on-screen gear buttons on mobile
+- [x] **2.3** Manual mode, and on-screen gear buttons on mobile
+  - [x] `manualShift()` (refuses an over-revving downshift), `game.shiftMode` and `game.requestShift()` with a one-deep queue; menu and game over always shift by themselves
+  - [x] Persisted **Gearbox: Auto / Manual** setting, Z / X keys, and −/+ paddle buttons on touch (above Brake/Nitro, beside them in landscape)
+  - [x] *(new)* Minimal gear readout (`A4` / `M4`) in the speedo until the tachometer (2.7)
+  - [x] *(new)* Fix: nitro could push past a lower gear's limiter in manual mode
+  - [x] 9 unit tests, 5 `verify` checks (43), and the landscape layout check covers the gear buttons
+  - [ ] *(new)* Playtest manual on a real phone: button size and placement, and whether a shift-light or haptic tick is needed (with 2.7)
 - [ ] **2.4** Drag, rolling resistance, nitro torque
 - [ ] **2.5** Speed-sensitive steering, body roll/pitch, grip and slide
 - [ ] **2.6** Engine audio tied to RPM, shift and backfire sounds

@@ -82,6 +82,23 @@ export function shiftTo(d: Drivetrain, spec: GearboxSpec, gear: number): boolean
   return true;
 }
 
+/**
+ * A driver's shift in manual mode (task 2.3): one gear up (`+1`) or down
+ * (`-1`). Besides `shiftTo`'s rules, a downshift that would put the engine
+ * past the rev limiter at road speed `speed` is refused (no money shift).
+ */
+export function manualShift(
+  d: Drivetrain,
+  spec: GearboxSpec,
+  engine: MotorSpec,
+  speed: number,
+  dir: -1 | 1,
+): boolean {
+  const gear = d.gear + dir;
+  if (dir < 0 && gear >= 1 && rpmAtSpeed(spec, gear, speed) > engine.limiterRpm) return false;
+  return shiftTo(d, spec, gear);
+}
+
 /** Upshift and downshift rpm for a throttle demand (0 cruising .. 1 flat out). */
 export function shiftPoints(spec: GearboxSpec, demand: number): { up: number; down: number } {
   const t = clamp(demand, 0, 1);

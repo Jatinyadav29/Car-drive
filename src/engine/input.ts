@@ -1,11 +1,20 @@
 import { CONTROLS } from '../config';
 import type { InputState } from './types';
 
-export type InputAction = 'pause' | 'mute' | 'camera' | 'confirm' | 'restart' | 'laneLeft' | 'laneRight';
+export type InputAction =
+  | 'pause'
+  | 'mute'
+  | 'camera'
+  | 'confirm'
+  | 'restart'
+  | 'laneLeft'
+  | 'laneRight'
+  | 'shiftUp'
+  | 'shiftDown';
 export type HoldControl = 'brake' | 'nitro' | 'throttle';
 
 const actionFor = (code: string): InputAction | null => {
-  for (const action of ['pause', 'mute', 'camera', 'confirm', 'restart', 'laneLeft', 'laneRight'] as const) {
+  for (const action of ['pause', 'mute', 'camera', 'confirm', 'restart', 'laneLeft', 'laneRight', 'shiftUp', 'shiftDown'] as const) {
     if ((CONTROLS[action] as readonly string[]).includes(code)) return action;
   }
   return null;
@@ -45,6 +54,12 @@ export class InputController {
 
   private emit(action: InputAction) {
     for (const l of this.listeners) l(action);
+  }
+
+  /** On-screen buttons that act once per press (the touch gear buttons). */
+  trigger(action: InputAction) {
+    this.usingTouch = true;
+    this.emit(action);
   }
 
   setHold(control: HoldControl, active: boolean) {

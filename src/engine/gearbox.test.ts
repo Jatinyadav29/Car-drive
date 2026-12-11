@@ -6,6 +6,7 @@ import {
   autoGear,
   createDrivetrain,
   gearedTopSpeed,
+  manualShift,
   rpmAtSpeed,
   shiftPoints,
   shiftTo,
@@ -193,5 +194,118 @@ describe('in the game', () => {
     expect(g.player.speed).toBe(0);
     expect(g.drivetrain.gear).toBe(1);
     expect(Math.abs(g.drivetrain.motor.rpm - ENGINE.idleRpm)).toBeLessThan(50);
+  });
+});
+
+describe('manual mode (2.3)', () => {
+  const idleInput = { steer: 0, throttle: false, brake: false, nitro: false };
+  const full = { ...idleInput, throttle: true };
+  /** A run in progress with the traffic cleared, so nothing can hit the car. */
+  function manualRun(mode: 'auto' | 'manual' = 'manual') {
+    const g = new Game(3);
+    g.shiftMode = mode;
+    g.start();
+    return g;
+  }
+  const settle = (g: Game, input = idleInput) => {
+    for (let i = 0; i < 30; i++) {
+      g.step(DT, input);
+      for (const o of g.obstacles) o.active = false;
+    }
+  };
+
+  it('refuses a downshift that would pass the rev limiter', () => {
+    const d = createDrivetrain(ENGINE);
+    d.gear = 4;
+    const fast = speedAtRpm(spec, 3, ENGINE.limiterRpm) + 1;
+    expect(manualShift(d, spec, ENGINE, fast, -1)).toBe(false);
+    expect(d.gear).toBe(4);
+    expect(manualShift(d, spec, ENGINE, fast - 2, -1)).toBe(true);
+    expect(d.gear).toBe(3);
+  });
+
+  it('shifts one gear per request and stays in range', () => {
+    const d = createDrivetrain(ENGINE);
+    expect(manualShift(d, spec, ENGINE, 0, -1)).toBe(false);
+    expect(manualShift(d, spec, ENGINE, 0, 1)).toBe(true);
+    expect(d.gear).toBe(2);
+    d.gear = topGear(spec);
+    d.shiftTimer = 0;
+    expect(manualShift(d, spec, ENGINE, 0, 1)).toBe(false);
+  });
+
+  it('never shifts by itself, even on the limiter', () => {
+    const g = manualRun();
+    const gear = g.drivetrain.gear;
+    for (let i = 0; i < 300; i++) {
+      g.step(DT, full);
+      for (const o of g.obstacles) o.active = false;
+    }
+    expect(g.drivetrain.mode).toBe('manual');
+    expect(g.drivetrain.gear).toBe(gear);
+    // Holds at the limiter (a small bounce past it is the limiter's hysteresis).
+    expect(g.drivetrain.motor.limiter).toBe(true);
+    expect(g.drivetrain.motor.rpm).toBeLessThan(ENGINE.limiterRpm + 50);
+  });
+
+  it('cannot boost past the top speed of the gear', () => {
+    const g = manualRun();
+    g.drivetrain.gear = 2;
+    for (let i = 0; i < 300; i++) {
+      g.player.nitro = 1;
+      g.step(DT, { ...full, nitro: true });
+      for (const o of g.obstacles) o.active = false;
+    }
+    expect(g.player.boosting).toBe(true);
+    expect(g.player.speed).toBeLessThan(speedAtRpm(spec, 2, ENGINE.limiterRpm + 50));
+  });
+
+  it('takes shift requests only during a run in manual mode', () => {
+    const auto = manualRun('auto');
+    expect(auto.requestShift(1)).toBe(false);
+    const menu = new Game(3);
+    menu.shiftMode = 'manual';
+    expect(menu.requestShift(1)).toBe(false);
+    const g = manualRun();
+    settle(g);
+    g.pause();
+    expect(g.requestShift(1)).toBe(false);
+    g.resume();
+    const gear = g.drivetrain.gear;
+    expect(g.requestShift(1)).toBe(true);
+    expect(g.drivetrain.gear).toBe(gear + 1);
+  });
+
+  it('keeps one request made mid-shift and makes it when the clutch closes', () => {
+    const g = manualRun();
+    g.drivetrain.gear = 2;
+    settle(g);
+    expect(g.requestShift(1)).toBe(true);
+    expect(g.drivetrain.gear).toBe(3);
+    expect(g.requestShift(1)).toBe(true); // queued
+    expect(g.drivetrain.gear).toBe(3);
+    settle(g);
+    expect(g.drivetrain.gear).toBe(4);
+  });
+
+  it('hands the box back to auto in the menu and after game over', () => {
+    const g = manualRun();
+    g.drivetrain.gear = 6;
+    g.player.speed = kmh(40);
+    g.toMenu();
+    settle(g);
+    expect(g.drivetrain.mode).toBe('auto');
+    expect(g.drivetrain.gear).toBeLessThan(6);
+  });
+
+  it('pulls harder in the right gear than in too tall a gear', () => {
+    const run = (gear: number) => {
+      const g = manualRun();
+      g.player.speed = kmh(90);
+      g.drivetrain.gear = gear;
+      settle(g, full);
+      return g.player.speed;
+    };
+    expect(run(3)).toBeGreaterThan(run(6));
   });
 });

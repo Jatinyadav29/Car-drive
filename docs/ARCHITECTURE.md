@@ -28,7 +28,7 @@ src/
   main.tsx              fonts, React root, ?debug hook (window.__game, window.__store), dev tools loader
   App.tsx               app shell: lazy 3D chunk, screen switch
   app/
-    wiring.ts           engine ↔ store: phase actions → game.*, gameOver → finishRun
+    wiring.ts           engine ↔ store: phase actions → game.*, transmission → game.shiftMode, gameOver → finishRun
     useGameWiring.ts    mounts wiring.ts, input → actions, audio unlock/events/visibility
     wiring.test.ts      Vitest: store phase actions ↔ engine, gameOver → results
   architecture.test.ts  Vitest: module boundaries (engine/ framework-free, state/ off the singletons, config/ self-contained)
@@ -78,12 +78,12 @@ src/
     Garage.tsx          garage placeholder (Drive / Menu) until task 3.3
     Hud.tsx             speed arc, score, distance, multiplier, lives, nitro (rAF DOM writes)
     Screens.tsx         StartScreen, PauseMenu, GameOver
-    Settings.tsx        quality, camera, reduced motion, mute
-    TouchControls.tsx   hold buttons (Nitro, Brake) for touch
+    Settings.tsx        quality, camera, gearbox, reduced motion, mute
+    TouchControls.tsx   hold buttons (Nitro, Brake), and −/+ gear buttons in manual mode, for touch
     hooks.ts            useMediaQuery/useIsTouch
     format.ts           score, km and km/h formatters
     icons.tsx           inline SVG icons
-scripts/verify.mjs      Playwright end-to-end check (37 checks + perf sampling); starts its own preview server
+scripts/verify.mjs      Playwright end-to-end check (43 checks + perf sampling); starts its own preview server
 .github/workflows/ci.yml  lint, unit tests, typecheck + build on every push and PR
 docs/                   these docs; before/ and after/ screenshots and measurements
 ```
@@ -150,7 +150,7 @@ The planned flow is **menu → garage → playing → paused → game over**. Th
 
 **Who changes the phase:**
 - UI actions call store actions (`startRun`, `toGarage`, `pause`, `resume`, `toMenu`), which only change store state, through `transition()`. `startRun` also bumps `runId`, so a restart from `paused` is told apart from a resume.
-- `app/wiring.ts` subscribes to the store and applies each change to the engine (`runId` changed → `game.start()`, `paused` → `game.pause()`, `paused → playing` → `game.resume()`, `menu` (except from `garage`) → `game.toMenu()`, `garage` → nothing). zustand notifies synchronously, so the engine has switched before React renders the new phase.
+- `app/wiring.ts` subscribes to the store and applies each change to the engine (`runId` changed → `game.start()`, `paused` → `game.pause()`, `paused → playing` → `game.resume()`, `menu` (except from `garage`) → `game.toMenu()`, `garage` → nothing). It also copies `settings.transmission` into `game.shiftMode` on wiring and on every store change. zustand notifies synchronously, so the engine has switched before React renders the new phase.
 - The engine ends a run by itself (`hit` → `phase = 'over'` → emits `gameOver`). The wiring calls `finishRun(game.stats)`, which saves the best record and sets `phase: 'over'`.
 - `src/app/wiring.test.ts` covers each of these with a fresh `Game`.
 
@@ -166,12 +166,13 @@ The car uses an arcade, target-speed model, not force-based physics (ADR-002). T
 
 ### Engine and gearbox (M2)
 
-The target-speed model stays as the driver's intent. Since task 2.2 the acceleration towards it comes from the engine, through the gearbox. Drag, rolling resistance, engine braking on the car and nitro torque follow in 2.4, and manual shifting in 2.3.
+The target-speed model stays as the driver's intent. Since task 2.2 the acceleration towards it comes from the engine, through the gearbox. Drag, rolling resistance, engine braking on the car and nitro torque follow in 2.4.
 
 - **Engine** (`engine/motor.ts`, config `ENGINE`): `stepMotor(state, spec, throttle, coupledRpm, dt)` returns net crank torque. Full-throttle torque comes from an [rpm, N·m] curve (linear between points), and with the throttle closed the engine brakes with a friction torque that rises with rpm. In gear the drivetrain passes `coupledRpm` (wheel speed × ratio), and below idle the engine holds idle (slipping clutch). Out of gear (`null`) it revs freely against its inertia. An idle controller holds `idleRpm`, and the rev limiter cuts fuel at `limiterRpm` until revs fall `limiterHysteresis` below it. `redlineRpm` is for the tachometer and auto upshifts (2.2, 2.7).
 - **Gearbox** (`engine/gearbox.ts`, config `GEARBOX`): `game.drivetrain` holds the motor, the selected gear (1-based), the shift timer and the mode. `stepDrivetrain(d, spec, engine, speed, demand, dt)` runs every frame in every phase, so rpm and gear are always live for the HUD and audio (2.6, 2.7), and returns the forward acceleration: `wheelForce = torque × ratio × finalDrive × efficiency / wheelRadius`, over `mass`. Only positive force is applied. During a shift (`shiftTime`) the clutch is open: no force reaches the wheels, and the engine revs freely, lifting for an upshift and blipping for a downshift. Then it re-engages at the wheels' rpm.
 - **Throttle demand:** `(target − speed) / throttleBand`, clamped to `[minThrottle, 1]` while below target, and 0 at or above it. Nitro is always 1. A slowly rising cruise target therefore gives a light throttle and doesn't kick the box down every frame. `minThrottle` keeps net torque positive, so the car always reaches its target (a test checks this up to the limiter).
 - **Auto mode:** the shift points move with demand, from `cruiseUpshiftRpm`/`cruiseDownshiftRpm` (3000/1500) to `upshiftRpm`/`downshiftRpm` (6300/4000). Upshifts go one gear at a time. Downshifts (a kickdown, or the speed loss after a hit) jump straight to the highest gear at or above the downshift point. A test checks that no ratio step can cause shift hunting.
+- **Manual mode (2.3):** `game.shiftMode` is the driver's choice, applied to `drivetrain.mode` only while `playing`; `menu` and `over` force auto. Z / X and the touch −/+ buttons emit the `shiftDown` / `shiftUp` input actions, which call `game.requestShift(±1)` → `manualShift()`. That refuses a downshift past `limiterRpm` and otherwise uses `shiftTo()`. A request made mid-shift is queued (one deep) and made when the clutch closes. On the limiter in an engaged gear below top, nitro's extra `nitroAccel` is dropped, so boosting can't exceed the gear's top speed; top gear stays capped by `caps.topSpeed` (ADR-008).
 - **Top speed:** `playerCapabilities().topSpeed` is `min(nitroSpeed, gearedTopSpeed)`, where the geared top speed is top gear at the limiter (270 km/h), so the spawner's gaps (ADR-008) always cover the fastest the car can go.
 
 ## Spawning
@@ -199,7 +200,7 @@ The HUD is in `ui/Hud.tsx` and `styles.css`.
 
 - It mounts in `playing`, `paused` and `over`. React renders the structure once, and then a `requestAnimationFrame` loop writes values through refs, only when they change.
 - Contents: the speed arc and km/h, score, distance, multiplier and combo bar, lives pips, nitro gauge, speed-line overlay, hit flash, near-miss popups (from `game.on` events), a pause button and a mute button.
-- Touch: `TouchControls.tsx` adds hold buttons for Nitro and Brake. Steering is by swipe or by tapping either half of the screen.
+- Touch: `TouchControls.tsx` adds hold buttons for Nitro and Brake, and in manual mode −/+ gear buttons that fire on touch-down (`input.trigger()`). Steering is by swipe or by tapping either half of the screen.
 
 ## Audio
 

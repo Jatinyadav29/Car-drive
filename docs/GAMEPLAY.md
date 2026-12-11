@@ -15,6 +15,7 @@ Drive an endless three-lane night highway. Score points for distance and for nea
 | Throttle | ↑ / W | – (the car always cruises) |
 | Brake | ↓ / S | Hold **Brake** |
 | Nitro | Space / Left Shift / Right Shift | Hold **Nitro** |
+| Shift down / up (manual gearbox only) | Z / X | **−** above Brake, **+** above Nitro (beside them in landscape) |
 | Pause / resume | Esc / P | ⏸ button |
 | Mute | M | 🔊 button |
 | Camera (chase ↔ hood) | C | Settings |
@@ -57,7 +58,14 @@ The first obstacle is 140 m ahead. Every row leaves at least one lane open, and 
 | Nitro | 265 km/h |
 | Brake | 1.25 × traffic speed (always faster than traffic) |
 
-The car gets to its target speed through a six-speed automatic gearbox. It pulls hardest in low gears and shifts up near 6300 rpm under full throttle, or early when cruising. Pressing the throttle while cruising kicks it down a few gears. Nitro adds a boost on top of the engine. *(Manual shifting is planned in 2.3, and the tachometer in 2.7.)*
+The car gets to its target speed through a six-speed automatic gearbox. It pulls hardest in low gears and shifts up near 6300 rpm under full throttle, or early when cruising. Pressing the throttle while cruising kicks it down a few gears. Nitro adds a boost on top of the engine. *(The tachometer is planned in 2.7.)*
+
+**Manual gearbox:** pick **Gearbox → Manual** in the settings (start screen or pause menu; it is saved and can be changed mid-run). Then Z / X (or the **−** / **+** buttons on touch) shift one gear down or up, and the box never shifts by itself. The HUD shows the gear at the top-left of the speedometer: `A4` in auto, `M4` in manual. It dims during a shift and turns red on the rev limiter.
+- A downshift that would over-rev the engine is refused.
+- A shift pressed during a shift is kept and made as soon as the clutch closes, so a quick double tap goes down two gears.
+- On the limiter the car holds the gear's top speed, and nitro can't push past it (except in 6th, where the car's top speed is the cap).
+- A gear that is too tall pulls weakly, so after a hit, shift down to get going again.
+- The menu attract mode and the wreck after game over always shift by themselves.
 
 **Nitro:** the tank starts full. It needs 8% to start a boost, drains 32%/s and regenerates 4.5%/s. Each near miss adds 10% and each close pass adds 5%.
 

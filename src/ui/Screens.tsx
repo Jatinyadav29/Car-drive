@@ -11,12 +11,14 @@ function Controls() {
     <ul className="controls">
       <li><kbd>Swipe</kbd> or <kbd>tap a side</kbd> change lane</li>
       <li><kbd>Hold ⚡</kbd> nitro · <kbd>Hold ■</kbd> brake</li>
+      <li><kbd>−</kbd><kbd>+</kbd> shift gears (manual gearbox)</li>
       <li>Pass traffic closely for <b>near-miss</b> combos</li>
     </ul>
   ) : (
     <ul className="controls">
       <li><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> steer · <kbd>Q</kbd><kbd>E</kbd> hop lane</li>
       <li><kbd>W</kbd> throttle · <kbd>S</kbd> brake · <kbd>Space</kbd> nitro</li>
+      <li><kbd>Z</kbd><kbd>X</kbd> shift down / up (manual gearbox)</li>
       <li><kbd>Esc</kbd> pause · <kbd>M</kbd> mute · <kbd>C</kbd> camera</li>
     </ul>
   );
