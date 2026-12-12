@@ -65,10 +65,15 @@
   - [x] `topSpeed` also capped where nitro meets drag; dev-panel `RESISTANCE` folder and `nitroTorque`
   - [x] 13 unit tests (96), `verify` 43/43
   - [ ] *(new)* Playtest the coast and nitro feel in the browser with 2.2's playtest
-- [ ] **2.5** Speed-sensitive steering, body roll/pitch, grip and slide
+- [x] **2.5** Speed-sensitive steering, body roll/pitch, grip and slide
+  - [x] `engine/handling.ts` + `config/handling.ts` (`HANDLING`), speed-scaled steering response, tyre grip/slip, and suspension pitch/roll
+  - [x] Wire lateral acceleration and hit slip into `Game`, body pitch/roll into the car renderer, and handling stats into `CarCapabilities`
+  - [x] Unit tests for response, grip limits, slip recovery, suspension settling and lane-change lag
+  - [x] *(new)* Browser-playtest sharp lane changes and hits; tune grip/slip, body springs and lane P-gain as needed
+  - [x] *(new)* Keep the lane-swipe controls working with the new lateral model (`verify`: keyboard and mobile lane checks pass)
 - [ ] **2.6** Engine audio tied to RPM, shift and backfire sounds
 - [ ] **2.7** HUD tachometer and gear indicator
-- [ ] *(new)* Keep the lane-swipe controls working with the new lateral model (touch players must not need analog steering)
+- [x] *(new)* Keep the lane-swipe controls working with the new lateral model (touch players must not need analog steering)
 
 ## M3 Car selection
 - [ ] *(new)* **3.0** Decide car assets and licensing (ADR-009). This blocks 3.1–3.2.

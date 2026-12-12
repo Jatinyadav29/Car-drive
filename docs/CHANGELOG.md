@@ -4,6 +4,12 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M2 task 2.5: speed-sensitive steering, grip and body motion
+- New framework-free `engine/handling.ts` and `config/handling.ts` (`HANDLING`) implement speed-scaled steering response, grip-limited sideways acceleration, tyre slip/recovery and damped suspension pitch/roll.
+- `Game` now exposes `player.vx`, `player.ay`, `player.slip` and `player.body`; hits seed slide/slip and body angular kicks. `Car.tsx` turns slip and lateral speed into visual yaw, while the real physics remains in the lateral state for lane taps and steering.
+- `laneShiftDistance()` now counts steering lag/grip for each lane crossed and feeds the spawner's gap/safety calculations; a 2-lane shift takes twice the 1-lane modelled distance.
+- The dev panel exposes `HANDLING`, and the handling tests cover interpolation, acceleration/grip limits, slip build/recovery, suspension settling and lane-change lag.
+
 ### M2 task 2.4: drag, rolling resistance and nitro torque
 - New `engine/resistance.ts` and `config/resistance.ts` (`RESISTANCE`): air drag (`½·ρ·CdA·v²`, Cd·A 0.7 m²) and rolling resistance (`Crr·m·g`). Below the target the car climbs with drive force minus this road load; above it, the road load and engine braking (the drivetrain now returns negative force with the throttle closed) add to the arcade `liftOffDecel` or `brakeDecel`.
   **Why:** the fourth part of M2's drivetrain. The car now pulls hard low down, fades at the top, and slows faster from high speed than from low.

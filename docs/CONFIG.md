@@ -21,7 +21,7 @@ Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from
 
 Config files import only each other (`src/architecture.test.ts` checks this).
 
-**Live tuning:** the dev tools panel (`npm run dev`, or `?gui` on a build) edits the values that are read every frame, in `PLAYER`, `ENGINE`, `GEARBOX` (and `GEARBOX.ratios`), `NITRO`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `CAMERA.chase`, `EFFECTS` and `WORLD.headlightIntensity`. Speeds are shown in km/h. Values read once at start-up (fog, bloom, counts, sizes) aren't in the panel. **Copy changed values** logs, and copies as JSON, only the values that differ from the defaults, in config units (m/s), ready to paste back into the config files. Edits are not saved.
+**Live tuning:** the dev tools panel (`npm run dev`, or `?gui` on a build) edits the values that are read every frame, in `PLAYER`, `ENGINE`, `GEARBOX` (and `GEARBOX.ratios`), `NITRO`, `HANDLING`, `LIVES`, `SCORING`, `DIFFICULTY`, `CAMERA`, `CAMERA.chase`, `EFFECTS` and `WORLD.headlightIntensity`. Speeds are shown in km/h. Values read once at start-up (fog, bloom, counts, sizes) aren't in the panel. **Copy changed values** logs, and copies as JSON, only the values that differ from the defaults, in config units (m/s), ready to paste back into the config files. Edits are not saved.
 
 **Units:** metres, seconds and m/s. The config writes speeds with `kmh(x)`, which is x / 3.6. **Safe range** means values that keep the game playable and the spawner's guarantees valid. Going outside it is possible but needs a playtest, and a `npm test` run for anything that touches spawning or speed.
 
@@ -41,8 +41,7 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 | `brakeDecel` | 32 m/s² | Brake deceleration above the target, on top of the road load. | 20–45 |
 | `liftOffDecel` | 7 m/s² | Arcade lift-off deceleration above the target without braking, on top of the road load and engine braking (together about 1–2.5 m/s²). Replaced `coastDecel` (9, the whole coast) in 2.4. | 3–12 |
 | `lateralSpeedLow` / `lateralSpeedHigh` ⚠️ | 11 / 15 m/s | Max sideways speed at low / top speed. Both go into `CarCapabilities`, and `High` feeds the spawner's gap maths. | 8–14 / 12–20 |
-| `lateralResponse` | 12 | Damping rate towards the target sideways speed (higher feels snappier). | 6–20 |
-| `laneSeekGain` | 1.6 | P-gain when auto-steering to a swiped lane. | 1–3 (higher overshoots) |
+| `laneSeekGain` | 2.2 | P-gain when auto-steering to a swiped lane. | 1–3 (higher overshoots) |
 | `laneSnapEpsilon` | 0.08 m | Snap distance for the lane target. | 0.03–0.2 |
 | `edgeMargin` | 0.25 m | Gap kept from the road edge. | 0–0.6 |
 | `attractSpeed` | 70 km/h | Menu attract-mode speed. | 40–120 |
@@ -58,6 +57,23 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 | `regenPerSec` | 0.045 | Passive refill (~22 s from empty). | 0–0.15 |
 | `nearMissRefill` / `closePassRefill` | 0.10 / 0.05 | Refill per near miss / close pass. | 0–0.3 |
 | `minToStart` | 0.08 | Charge needed to start a boost (prevents flicker). | 0.02–0.2 |
+
+## Handling (`HANDLING`, `handling.ts`, task 2.5)
+
+Read by `engine/handling.ts` and `engine/game.ts`. Per-car values will arrive with task 3.1; these defaults feed `CarCapabilities.lateralGrip` and `lateralResponseHigh`.
+
+| Key | Value | What it does | Safe range |
+|---|---|---|---|
+| `steerResponseLow` / `steerResponseHigh` | 14 / 10 s⁻¹ | Steering damping at standstill / top speed. | 6–20 / 6–16 |
+| `lateralGrip` | 160 m/s² | Maximum sideways acceleration before tyre slip; a normal lane change stays below it. | 80–240 |
+| `slideRange` | 0.6 | Demand fraction above grip that reaches full slip. | 0.3–1.2 |
+| `slideGripLoss` | 0.3 | Grip retained loss while fully sliding (higher keeps the tail moving). | 0–0.6 |
+| `slipRise` / `slipRecovery` | 12 / 2.5 s⁻¹ | How quickly tyre slip starts / fades. | 4–30 / 1–6 |
+| `hitSlip` | 0.8 | Slip seeded by a collision knockback. | 0.3–1 |
+| `pitchPerAccel` / `rollPerAccel` | 0.0018 / 0.00055 rad per m/s² | Suspended body lean per forward / sideways acceleration. | 0.0005–0.005 / 0.0001–0.0015 |
+| `maxPitch` / `maxRoll` | 0.06 / 0.08 rad | Clamped static pitch / roll targets. | 0.02–0.12 / 0.03–0.15 |
+| `bodyFrequency` / `bodyDamping` | 1.6 Hz / 0.55 | Suspension response and damping. | 0.8–3 / 0.3–1 |
+| `hitPitchKick` / `hitRollKick` | −0.6 / 0.9 rad/s | Nose dive and lateral roll impulse on a hit. | −1.2–0 / 0.3–1.5 |
 
 ## Engine (`ENGINE`, `engine.ts`)
 

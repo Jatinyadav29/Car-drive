@@ -1,4 +1,5 @@
-import { ENGINE, GEARBOX, PLAYER, RESISTANCE } from '../config';
+import { ENGINE, GEARBOX, HANDLING, PLAYER, RESISTANCE } from '../config';
+import { lateralLag } from './handling';
 import { clamp, lerp } from './math';
 import { terminalSpeed } from './resistance';
 
@@ -14,13 +15,17 @@ export interface CarCapabilities {
   /** Max sideways speed at standstill and at `topSpeed` (m/s). */
   lateralSpeedLow: number;
   lateralSpeedHigh: number;
+  /** How quickly sideways speed follows the steering at `topSpeed` (1/s, task 2.5). */
+  lateralResponseHigh: number;
+  /** Most sideways acceleration the tyres give (m/s², task 2.5). */
+  lateralGrip: number;
   /** Lowest speed the brake holds, as a multiple of traffic flow speed. Must be > 1. */
   minSpeedOverFlow: number;
 }
 
 /**
  * The capabilities of the current (single) player car, read from `PLAYER`,
- * `ENGINE`, `GEARBOX` and `RESISTANCE`. Top speed is the nitro target, or
+ * `ENGINE`, `GEARBOX`, `RESISTANCE` and `HANDLING`. Top speed is the nitro target, or
  * lower if the car runs out of pull first: top gear at the rev limiter, or
  * where drive force with nitro falls to drag (2.4). Read at call time, so
  * dev-panel edits apply from the next run.
@@ -30,6 +35,8 @@ export function playerCapabilities(): CarCapabilities {
     topSpeed: Math.min(PLAYER.nitroSpeed, terminalSpeed(GEARBOX, ENGINE, RESISTANCE, ENGINE.nitroTorque)),
     lateralSpeedLow: PLAYER.lateralSpeedLow,
     lateralSpeedHigh: PLAYER.lateralSpeedHigh,
+    lateralResponseHigh: HANDLING.steerResponseHigh,
+    lateralGrip: HANDLING.lateralGrip,
     minSpeedOverFlow: PLAYER.brakeSpeedOverFlow,
   };
 }
@@ -41,9 +48,14 @@ export function lateralSpeedAt(caps: CarCapabilities, speed: number): number {
 
 /**
  * Forward distance the car covers while moving `lanes` lanes sideways at top
- * speed (the worst case, since speed grows faster than lateral speed).
- * Rows that move the free lane need at least this much room between them.
+ * speed (the worst case, since speed grows faster than lateral speed),
+ * starting from straight: each lane crossing pays steering lag/grip (2.5)
+ * before reaching full sideways speed. Rows that move the free lane need at
+ * least this much room between them.
  */
 export function laneShiftDistance(caps: CarCapabilities, lanes: number, laneWidth: number): number {
-  return (lanes * laneWidth * caps.topSpeed) / lateralSpeedAt(caps, caps.topSpeed);
+  if (lanes <= 0) return 0;
+  const vMax = lateralSpeedAt(caps, caps.topSpeed);
+  const lag = lateralLag(vMax, caps.lateralResponseHigh, caps.lateralGrip);
+  return lanes * (laneWidth / vMax + lag) * caps.topSpeed;
 }

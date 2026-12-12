@@ -30,12 +30,11 @@ export const PLAYER = {
    * only 1–2 m/s². Nitro's push is `ENGINE.nitroTorque`.
    */
   liftOffDecel: 7,
-  /** Max sideways speed at low / high forward speed. */
+  /** Max sideways speed at low / high forward speed. How quickly the car gets there is `HANDLING` (2.5). */
   lateralSpeedLow: 11,
   lateralSpeedHigh: 15,
-  lateralResponse: 12,
   /** Proportional gain when auto-steering towards a swiped lane. */
-  laneSeekGain: 1.6,
+  laneSeekGain: 2.2,
   laneSnapEpsilon: 0.08,
   /** Gap from the road edge the car may not cross. */
   edgeMargin: 0.25,

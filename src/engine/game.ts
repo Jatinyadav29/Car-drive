@@ -2,6 +2,7 @@ import {
   CAMERA,
   ENGINE,
   GEARBOX,
+  HANDLING,
   LANE_CENTERS,
   LIVES,
   NITRO,
@@ -14,6 +15,7 @@ import {
 } from '../config';
 import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
 import { createDrivetrain, manualShift, stepDrivetrain, type Drivetrain, type ShiftMode } from './gearbox';
+import { createBody, stepBody, stepLateral, steerResponseAt } from './handling';
 import { frictionAt } from './motor';
 import { holdThrottle, roadLoad } from './resistance';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
@@ -40,6 +42,10 @@ const freshPlayer = (): PlayerState => ({
   flash: 0,
   halfWidth: PLAYER.halfWidth,
   halfLength: PLAYER.halfLength,
+  ax: 0,
+  ay: 0,
+  slip: 0,
+  body: createBody(),
 });
 
 const freshStats = (): RunStats => ({
@@ -217,7 +223,23 @@ export class Game {
     return clamp(hold + (target - speed) / PLAYER.throttleBand, PLAYER.minThrottle, 1);
   }
 
+  /**
+   * Moves the car one step, then leans the body to the accelerations it
+   * felt (2.5). The forward one comes from the speed change; the sideways
+   * one is what the tyres gave during a run, and the change in `vx` otherwise.
+   */
   private updatePlayer(dt: number, input: InputState) {
+    const p = this.player;
+    const speed0 = p.speed;
+    const vx0 = p.vx;
+    const tyreAccel = this.movePlayer(dt, input);
+    p.ax = (p.speed - speed0) / dt;
+    p.ay = tyreAccel ?? (p.vx - vx0) / dt;
+    stepBody(p.body, HANDLING, p.ax, p.ay, dt);
+  }
+
+  /** Returns the sideways acceleration the tyres gave, or null outside a run. */
+  private movePlayer(dt: number, input: InputState): number | null {
     const p = this.player;
     p.invuln = Math.max(0, p.invuln - dt);
     p.flash = Math.max(0, p.flash - dt * 1.6);
@@ -234,8 +256,9 @@ export class Game {
       p.x = damp(p.x, weave, 2, dt);
       p.vx = (p.x - prevX) / dt;
       p.steer = damp(p.steer, clamp(p.vx * 0.5, -1, 1), 6, dt);
+      p.slip = damp(p.slip, 0, HANDLING.slipRecovery, dt);
       this.scroll += p.speed * dt;
-      return;
+      return null;
     }
 
     if (this.phase === 'over') {
@@ -247,8 +270,9 @@ export class Game {
       p.vx = damp(p.vx, 0, 6, dt);
       p.x += p.vx * dt;
       p.steer = damp(p.steer, 0, 6, dt);
+      p.slip = damp(p.slip, 0, HANDLING.slipRecovery, dt);
       this.scroll += p.speed * dt;
-      return;
+      return null;
     }
 
     // Nitro: needs a little charge to start, then burns until released or empty.
@@ -309,13 +333,16 @@ export class Game {
         this.laneTarget = null;
       }
     }
+    // Speed-sensitive steering, limited by the tyres' grip (2.5).
     const lateralMax = lateralSpeedAt(caps, p.speed);
-    p.vx = damp(p.vx, axis * lateralMax, PLAYER.lateralResponse, dt);
+    const response = steerResponseAt(HANDLING, p.speed, caps.topSpeed);
+    const tyreAccel = stepLateral(p, HANDLING, caps.lateralGrip, axis * lateralMax, response, dt);
     p.x += p.vx * dt;
     const limit = ROAD_HALF_WIDTH - p.halfWidth - PLAYER.edgeMargin;
     if (Math.abs(p.x) > limit) {
       p.x = Math.sign(p.x) * limit;
       p.vx = 0;
+      p.slip = 0;
     }
     p.steer = damp(p.steer, axis, 10, dt);
 
@@ -323,6 +350,7 @@ export class Game {
     this.scroll += p.speed * dt;
     this.stats.topSpeed = Math.max(this.stats.topSpeed, p.speed);
     this.stats.duration += dt;
+    return tyreAccel;
   }
 
   private resolveContacts() {
@@ -388,6 +416,10 @@ export class Game {
     p.boosting = false;
     const away = Math.sign(p.x - o.x) || (this.rng.chance(0.5) ? 1 : -1);
     p.vx = away * LIVES.knockbackSpeed;
+    // The knock slides the car and jolts the body: a nose dive and a roll away from the obstacle.
+    p.slip = away * HANDLING.hitSlip;
+    p.body.pitchRate += HANDLING.hitPitchKick;
+    p.body.rollRate += away * HANDLING.hitRollKick;
     this.laneTarget = null;
     this.endCombo();
     this.emit({ type: 'hit', livesLeft: p.lives });

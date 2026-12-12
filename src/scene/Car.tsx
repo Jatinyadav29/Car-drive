@@ -138,7 +138,7 @@ export function Car() {
   const brake = useRef<THREE.MeshBasicMaterial>(null);
   const brakeR = useRef<THREE.MeshBasicMaterial>(null);
   const flames = useRef<THREE.Group>(null);
-  const pose = useRef({ pitch: 0, roll: 0, yaw: 0, steer: 0, spin: 0 });
+  const pose = useRef({ yaw: 0, steer: 0, spin: 0 });
 
   const halfL = layout.size.z / 2;
   const blobTex = useMemo(() => createRadialTexture('rgba(0,0,0,0.85)', 'rgba(0,0,0,0)'), []);
@@ -168,16 +168,16 @@ export function Car() {
     const pp = pose.current;
     if (!rig.current || !body.current) return;
 
-    const accel = p.boosting ? 1 : p.braking ? -1 : 0;
-    pp.pitch = damp(pp.pitch, clamp(-accel * CAR_VISUAL.maxPitch, -CAR_VISUAL.maxPitch, CAR_VISUAL.maxPitch), 5, dt);
-    pp.roll = damp(pp.roll, clamp(-p.vx * CAR_VISUAL.rollPerLateral, -CAR_VISUAL.maxRoll, CAR_VISUAL.maxRoll), 6, dt);
-    pp.yaw = damp(pp.yaw, -p.vx * CAR_VISUAL.yawPerLateral, 8, dt);
-    pp.steer = damp(pp.steer, -p.steer * CAR_VISUAL.maxWheelSteer, 12, dt);
+    // Pitch and roll are simulated (2.5); the yaw follows the sideways speed, plus the tail stepping out in a slide.
+    const speedFrac = clamp(p.speed / game.capabilities.topSpeed, 0, 1);
+    pp.yaw = damp(pp.yaw, -p.vx * CAR_VISUAL.yawPerLateral - p.slip * CAR_VISUAL.slipYaw, 8, dt);
+    const wheelMax = CAR_VISUAL.maxWheelSteer * (1 - (1 - CAR_VISUAL.wheelSteerAtTop) * speedFrac);
+    pp.steer = damp(pp.steer, -p.steer * wheelMax, 12, dt);
     pp.spin = (pp.spin + (p.speed / layout.wheelRadius) * dt) % (Math.PI * 2);
     const wobble = p.shake * CAR_VISUAL.hitWobble * Math.sin(game.time * 40);
 
     rig.current.position.set(p.x, 0, 0);
-    body.current.rotation.set(pp.pitch, pp.yaw + wobble, pp.roll);
+    body.current.rotation.set(p.body.pitch, pp.yaw + wobble, p.body.roll);
     // Flicker during invulnerability.
     body.current.visible = p.invuln <= 0 || Math.floor(game.time * 14) % 2 === 0;
 
