@@ -1,6 +1,6 @@
-# Bentley Night Run
+# AFTERSHIFT
 
-An endless night-highway driving game in a 1930 "Blue Train" Bentley, built with React, TypeScript and Three.js (react-three-fiber).
+An endless night-highway driving game with seven cars, starting in a 1930 "Blue Train" Bentley, built with React, TypeScript and Three.js (react-three-fiber).
 
 Weave through traffic and work zones, shave past cars for **near-miss** combos, burn **nitro**, and keep the bodywork in one piece across three hits.
 
@@ -15,6 +15,7 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 ## Features
 
 **Gameplay**
+- Choose a car from the start-screen dropdown. Open **Garage** to browse with the arrow keys or buttons and drag to rotate the car. Compare driving stats and choose a swatch or a custom paint colour. Your last car and each car’s finish are saved in this browser. Drive becomes available after loading and shader warmup.
 - Endless three-lane highway with a smooth difficulty ramp over ~7 km: traffic gets denser and faster, trucks appear, then work zones (cones and barriers), then cars that signal and change lane.
 - A traffic generator that never builds a wall: each new row is checked against where moving traffic *will be* when you reach it. This is covered by a 16-seed simulation test.
 - **Near miss** (tight pass) and **close pass** (fast overtake in the next lane) build a combo. Each one raises the multiplier by ×0.25, up to ×5, and the combo ends after 4 s without a pass.
@@ -37,6 +38,7 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 | Throttle | ↑ / W | (always cruising) |
 | Brake | ↓ / S | Hold **Brake** |
 | Nitro | Space / Shift | Hold **Nitro** |
+| Shift down / up (manual gearbox) | Z / X | **−** / **+** buttons |
 | Pause | Esc / P | ⏸ button |
 | Mute | M | 🔊 button |
 | Camera | C | Settings |
@@ -73,7 +75,7 @@ Measured on the same machine with the same scripts: Lighthouse 12, plus a headle
 | Game-over top speed | always "0 km/h" (bug) | real value |
 | Model author credited | ✗ | ✓ |
 
-The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through 37 checks: keyboard and touch controls, the garage and menu flow, the dev tools panel, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
+The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through gameplay and rendering checks covering credits, keyboard and touch controls, the manual gearbox, the garage and menu flow, the dev tools panel, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
 
 ## Stack
 
@@ -117,6 +119,12 @@ npm run preview      # serve dist/ on :4173
 npm run verify       # builds, serves dist/ itself, finds Chrome/Chromium/Brave/Edge
                      # (or set CHROME_PATH); exits 1 on any failed check
 ```
+
+### When macOS blocks browser startup
+
+If Chromium reports a MachPortRendezvous permission denial in a restricted shell, open a regular Terminal in this project and run `npm run verify:browser`. Leave it running while you run `npm run verify` from the project in the other shell. Both shells must share the same project files and localhost network.
+
+The helper starts a separate headless browser on 127.0.0.1 with a temporary profile. Keep the endpoint in `node_modules/.bentle-playwright` private. Stop the helper with Ctrl+C. If it crashed, remove that file after confirming the helper has stopped. Without the file, verification launches its own browser as usual.
 
 ### Deploying
 

@@ -9,15 +9,19 @@ type GameStore = typeof useGameStore;
  * - Store → engine: phase actions (`startRun`, `pause`, `resume`, `toMenu`, `toGarage`) only change
  *   store state; this subscription applies each change to the engine, synchronously,
  *   before React renders the new phase.
+ * - Store → engine: `settings.transmission` sets `game.shiftMode`.
  * - Engine → store: the engine ends a run by itself and emits `gameOver`; that becomes
  *   `finishRun(stats)`.
  *
  * Returns a function that removes both links.
  */
 export function wireEngineToStore(game: Game, store: GameStore): () => void {
+  game.shiftMode = store.getState().settings.transmission;
   const offStore = store.subscribe((s, prev) => {
+    // The gearbox setting can change mid-run (pause → settings); it applies on the next step.
+    game.shiftMode = s.settings.transmission;
     if (s.runId !== prev.runId) {
-      game.start();
+      game.startCar(s.selectedCar);
       return;
     }
     if (s.phase === prev.phase) return;

@@ -1,5 +1,8 @@
 import {
   CAMERA,
+  PROFILES,
+  STARTER,
+  type CarId,
   LANE_CENTERS,
   LIVES,
   NITRO,
@@ -9,12 +12,20 @@ import {
   ROAD_HALF_WIDTH,
   SCORING,
 } from '../config';
+import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
+import { createDrivetrain, manualShift, stepDrivetrain, type Drivetrain, type ShiftMode } from './gearbox';
+import { createBody, stepBody, stepLateral, steerResponseAt } from './handling';
+import { frictionAt } from './motor';
+import { holdThrottle, roadLoad } from './resistance';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
-import { approach, clamp, createRng, damp, lerp, type Rng } from './math';
+import { approach, clamp, createRng, damp, type Rng } from './math';
 import { Traffic } from './traffic';
 import type { GameEvent, InputState, Obstacle, PlayerState, RunStats, SimPhase } from './types';
 
 type Listener = (event: GameEvent) => void;
+
+/** Within this much above its target speed (m/s) the car holds the speed rather than lifting off. */
+const HOLD_TOLERANCE = 0.05;
 
 const freshPlayer = (): PlayerState => ({
   x: 0,
@@ -30,6 +41,10 @@ const freshPlayer = (): PlayerState => ({
   flash: 0,
   halfWidth: PLAYER.halfWidth,
   halfLength: PLAYER.halfLength,
+  ax: 0,
+  ay: 0,
+  slip: 0,
+  body: createBody(),
 });
 
 const freshStats = (): RunStats => ({
@@ -60,6 +75,34 @@ export class Game {
   params: DifficultyParams = difficultyParams(0);
   /** Lane chosen by a swipe; null when steering manually. */
   laneTarget: number | null = null;
+  /** Engine and gearbox (task 2.2). Runs in every phase, so rpm and gear are always live for the HUD and audio. */
+  private activeId: CarId = STARTER.id;
+
+  get profile() {
+    return PROFILES[this.activeId];
+  }
+
+  /** Select physics only. The rendering layer owns meshes and measured bounds. */
+  startCar(id: CarId) {
+    if (this.activeId !== id) {
+      this.activeId = id;
+      this.drivetrain = createDrivetrain(this.profile.engine);
+      this.player.speed = PLAYER.attractSpeed;
+    }
+    this.start();
+  }
+
+  drivetrain: Drivetrain = createDrivetrain(this.profile.engine);
+  /**
+   * The driver's gearbox choice (task 2.3). It applies only while a run is on:
+   * the menu attract mode and the wreck after game over always shift by themselves.
+   */
+  shiftMode: ShiftMode = 'auto';
+  /** A manual shift asked for mid-shift, made as soon as the clutch closes: 0 none, +1 up, -1 down. */
+  private queuedShift: -1 | 0 | 1 = 0;
+  /** Last gear announced to listeners (also catches automatic shifts). */
+  private announcedGear = 1;
+  private backfireCooldown = 0;
 
   private readonly rng: Rng;
   readonly traffic: Traffic;
@@ -91,7 +134,12 @@ export class Game {
     this.player.halfLength = halfLength;
   }
 
-  start() {
+  /**
+   * Starts a run. `caps` is the car being driven (ADR-008): it sets the
+   * player's top speed, lateral speed and brake floor, and the spawner sizes
+   * its gaps from the same values. Defaults to the active driving profile.
+   */
+  start(caps: CarCapabilities = playerCapabilities(this.profile)) {
     const { halfWidth, halfLength } = this.player;
     this.player = { ...freshPlayer(), halfWidth, halfLength, speed: this.player.speed };
     this.stats = freshStats();
@@ -99,9 +147,12 @@ export class Game {
     this.comboTimer = 0;
     this.multiplier = 1;
     this.laneTarget = null;
+    this.queuedShift = 0;
+    this.announcedGear = this.drivetrain.gear;
+    this.backfireCooldown = 0;
     this.level = 0;
     this.params = difficultyParams(0);
-    this.traffic.reset();
+    this.traffic.reset(caps);
     this.phase = 'playing';
   }
 
@@ -127,6 +178,27 @@ export class Game {
     this.laneTarget = clamp(base + direction, 0, ROAD.laneCount - 1);
   }
 
+  /**
+   * Manual mode: one gear up (+1) or down (-1). Only during a run in manual
+   * mode. Asked for mid-shift, it waits for the current shift to finish (one
+   * request is kept). Returns whether the shift started or was queued.
+   */
+  requestShift(dir: -1 | 1): boolean {
+    if (this.phase !== 'playing' || this.shiftMode !== 'manual') return false;
+    if (this.drivetrain.shiftTimer > 0) {
+      this.queuedShift = dir;
+      return true;
+    }
+    const d = this.drivetrain;
+    const from = d.gear;
+    if (manualShift(d, this.profile.gearbox, this.profile.engine, this.player.speed, dir)) {
+      this.announcedGear = d.gear;
+      this.emit({ type: 'shift', from, to: d.gear, direction: dir });
+      return true;
+    }
+    return false;
+  }
+
   nearestLane(x: number) {
     let best = 0;
     for (let i = 1; i < LANE_CENTERS.length; i++) {
@@ -139,6 +211,7 @@ export class Game {
     if (this.phase === 'paused') return;
     const dt = Math.min(rawDt, PERFORMANCE.maxFrameDelta);
     this.time += dt;
+    this.backfireCooldown = Math.max(0, this.backfireCooldown - dt);
 
     if (this.phase === 'playing') {
       this.level = difficultyAt(this.stats.distance);
@@ -146,20 +219,65 @@ export class Game {
     }
 
     this.updatePlayer(dt, input);
+    if (this.drivetrain.gear !== this.announcedGear) {
+      const from = this.announcedGear;
+      const to = this.drivetrain.gear;
+      this.announcedGear = to;
+      this.emit({ type: 'shift', from, to, direction: to > from ? 1 : -1 });
+    }
     this.traffic.update(dt, this.player.speed, this.params, this.phase === 'playing');
 
     if (this.phase === 'playing') {
       this.resolveContacts();
-      this.updateScore(dt);
+      // The last hit may have ended the run: no score after the gameOver event.
+      if (this.phase === 'playing') this.updateScore(dt);
     }
   }
 
-  private minSpeed() {
-    return this.params.flowSpeed * PLAYER.brakeSpeedOverFlow;
+  /** The car the current (or last) run was started with. */
+  get capabilities(): Readonly<CarCapabilities> {
+    return this.traffic.capabilities;
   }
 
+  private minSpeed() {
+    return this.params.flowSpeed * this.capabilities.minSpeedOverFlow;
+  }
+
+  /**
+   * Throttle demand for a target speed: what it takes to hold the speed
+   * against the road load (2.4), plus the gap over `throttleBand`, with a
+   * floor of `minThrottle` while below target. At the target it just holds;
+   * above it the foot is off (0).
+   */
+  private throttleDemand(speed: number, target: number) {
+    if (speed > target + HOLD_TOLERANCE) return 0;
+    const d = this.drivetrain;
+    const { engine, gearbox, resistance } = this.profile;
+    const load = roadLoad(resistance, gearbox.mass, speed);
+    const hold = holdThrottle(gearbox, engine, frictionAt(engine, d.motor.rpm), d.gear, speed, load);
+    if (speed >= target) return hold;
+    return clamp(hold + (target - speed) / PLAYER.throttleBand, PLAYER.minThrottle, 1);
+  }
+
+  /**
+   * Moves the car one step, then leans the body to the accelerations it
+   * felt (2.5). The forward one comes from the speed change; the sideways
+   * one is what the tyres gave during a run, and the change in `vx` otherwise.
+   */
   private updatePlayer(dt: number, input: InputState) {
     const p = this.player;
+    const speed0 = p.speed;
+    const vx0 = p.vx;
+    const tyreAccel = this.movePlayer(dt, input);
+    p.ax = (p.speed - speed0) / dt;
+    p.ay = tyreAccel ?? (p.vx - vx0) / dt;
+    stepBody(p.body, this.profile.handling, p.ax, p.ay, dt);
+  }
+
+  /** Returns the sideways acceleration the tyres gave, or null outside a run. */
+  private movePlayer(dt: number, input: InputState): number | null {
+    const p = this.player;
+    const { engine, gearbox, handling, resistance, player } = this.profile;
     p.invuln = Math.max(0, p.invuln - dt);
     p.flash = Math.max(0, p.flash - dt * 1.6);
     p.shake = Math.max(0, p.shake - dt * CAMERA.shakeDecay);
@@ -167,25 +285,31 @@ export class Game {
     if (this.phase === 'menu') {
       p.boosting = false;
       p.braking = false;
+      this.drivetrain.mode = 'auto';
+      stepDrivetrain(this.drivetrain, gearbox, engine, p.speed, this.throttleDemand(p.speed, PLAYER.attractSpeed), dt);
       p.speed = damp(p.speed, PLAYER.attractSpeed, 1.5, dt);
       const weave = Math.sin(this.time * Math.PI * 2 * PLAYER.attractWeaveHz) * PLAYER.attractWeave;
       const prevX = p.x;
       p.x = damp(p.x, weave, 2, dt);
       p.vx = (p.x - prevX) / dt;
       p.steer = damp(p.steer, clamp(p.vx * 0.5, -1, 1), 6, dt);
+      p.slip = damp(p.slip, 0, handling.slipRecovery, dt);
       this.scroll += p.speed * dt;
-      return;
+      return null;
     }
 
     if (this.phase === 'over') {
       p.boosting = false;
       p.braking = true;
+      this.drivetrain.mode = 'auto';
+      stepDrivetrain(this.drivetrain, gearbox, engine, p.speed, 0, dt);
       p.speed = approach(p.speed, 0, PLAYER.wreckDecel * dt);
       p.vx = damp(p.vx, 0, 6, dt);
       p.x += p.vx * dt;
       p.steer = damp(p.steer, 0, 6, dt);
+      p.slip = damp(p.slip, 0, handling.slipRecovery, dt);
       this.scroll += p.speed * dt;
-      return;
+      return null;
     }
 
     // Nitro: needs a little charge to start, then burns until released or empty.
@@ -196,18 +320,52 @@ export class Game {
       : Math.min(1, p.nitro + NITRO.regenPerSec * dt);
     p.braking = input.brake && !p.boosting;
 
+    const caps = this.capabilities;
     const target = p.boosting
-      ? PLAYER.nitroSpeed
+      ? caps.topSpeed
       : p.braking
         ? this.minSpeed()
         : input.throttle
-          ? PLAYER.throttleSpeed
+          ? Math.min(player.throttleSpeed, caps.topSpeed)
           : this.params.cruiseSpeed;
-    if (p.speed < target) {
-      p.speed = approach(p.speed, target, (p.boosting ? PLAYER.nitroAccel : PLAYER.accel) * dt);
-    } else {
-      p.speed = approach(p.speed, target, (p.braking ? PLAYER.brakeDecel : PLAYER.coastDecel) * dt);
+    const demand = p.boosting ? 1 : this.throttleDemand(p.speed, target);
+    const d = this.drivetrain;
+    d.mode = this.shiftMode;
+    if (d.mode === 'auto') this.queuedShift = 0;
+    else if (this.queuedShift !== 0 && d.shiftTimer <= 0) {
+      manualShift(d, gearbox, engine, p.speed, this.queuedShift);
+      this.queuedShift = 0;
     }
+    // Nitro is extra crank torque (2.4): it goes through the gear and the rev
+    // limiter cuts it, so a manual driver can't boost past a gear's top speed.
+    const throttleBefore = d.motor.throttle;
+    const driveAccel = stepDrivetrain(d, gearbox, engine, p.speed, demand, dt, p.boosting ? engine.nitroTorque : 0);
+    if (
+      this.backfireCooldown <= 0
+      && throttleBefore > 0.3
+      && d.motor.throttle < 0.05
+      && d.motor.rpm > engine.redlineRpm * 0.72
+      && !d.motor.limiter
+    ) {
+      this.backfireCooldown = 0.25;
+      this.emit({ type: 'backfire' });
+    }
+    const loadDecel = roadLoad(resistance, gearbox.mass, p.speed) / gearbox.mass;
+    const prevSpeed = p.speed;
+    if (p.speed < target) {
+      // Climb towards the target with the net force. Mid-shift or on the
+      // limiter it is negative and the car loses a little speed.
+      const net = driveAccel - loadDecel;
+      p.speed = net > 0 ? approach(p.speed, target, net * dt) : p.speed + net * dt;
+    } else {
+      // Above the target: road load and engine braking, plus the brake or the arcade lift-off.
+      const decel = (p.braking ? player.brakeDecel : PLAYER.liftOffDecel) + loadDecel - Math.min(0, driveAccel);
+      p.speed = approach(p.speed, target, decel * dt);
+    }
+    // The car never drops below the brake floor by itself (ADR-008): traffic must keep falling back.
+    p.speed = Math.max(p.speed, Math.min(prevSpeed, this.minSpeed()));
+    // Top speed stays capped by the car's capabilities, which feed the spawner.
+    p.speed = Math.min(p.speed, Math.max(prevSpeed, caps.topSpeed));
 
     // Steering: manual input wins; otherwise seek a swiped lane.
     let axis = clamp(input.steer, -1, 1);
@@ -223,14 +381,16 @@ export class Game {
         this.laneTarget = null;
       }
     }
-    const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
-    const lateralMax = lerp(PLAYER.lateralSpeedLow, PLAYER.lateralSpeedHigh, speedFrac);
-    p.vx = damp(p.vx, axis * lateralMax, PLAYER.lateralResponse, dt);
+    // Speed-sensitive steering, limited by the tyres' grip (2.5).
+    const lateralMax = lateralSpeedAt(caps, p.speed);
+    const response = steerResponseAt(handling, p.speed, caps.topSpeed);
+    const tyreAccel = stepLateral(p, handling, caps.lateralGrip, axis * lateralMax, response, dt);
     p.x += p.vx * dt;
     const limit = ROAD_HALF_WIDTH - p.halfWidth - PLAYER.edgeMargin;
     if (Math.abs(p.x) > limit) {
       p.x = Math.sign(p.x) * limit;
       p.vx = 0;
+      p.slip = 0;
     }
     p.steer = damp(p.steer, axis, 10, dt);
 
@@ -238,6 +398,7 @@ export class Game {
     this.scroll += p.speed * dt;
     this.stats.topSpeed = Math.max(this.stats.topSpeed, p.speed);
     this.stats.duration += dt;
+    return tyreAccel;
   }
 
   private resolveContacts() {
@@ -303,6 +464,10 @@ export class Game {
     p.boosting = false;
     const away = Math.sign(p.x - o.x) || (this.rng.chance(0.5) ? 1 : -1);
     p.vx = away * LIVES.knockbackSpeed;
+    // The knock slides the car and jolts the body: a nose dive and a roll away from the obstacle.
+    p.slip = away * this.profile.handling.hitSlip;
+    p.body.pitchRate += this.profile.handling.hitPitchKick;
+    p.body.rollRate += away * this.profile.handling.hitRollKick;
     this.laneTarget = null;
     this.endCombo();
     this.emit({ type: 'hit', livesLeft: p.lives });

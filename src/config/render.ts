@@ -114,11 +114,11 @@ export const CAR_VISUAL = {
     { names: ['Wheel_BR_04', 'Wheel_BR.001'], spin: -1, front: false },
   ],
   maxWheelSteer: 0.42,
-  pitchPerAccel: 0.006,
-  maxPitch: 0.05,
-  rollPerLateral: 0.012,
-  maxRoll: 0.08,
+  /** Front-wheel angle at top speed, as a fraction of `maxWheelSteer` (speed-sensitive steering, 2.5). */
+  wheelSteerAtTop: 0.4,
   yawPerLateral: 0.018,
+  /** Extra body yaw at full slip: the tail steps out (2.5). Pitch and roll come from `game.player.body`. */
+  slipYaw: 0.14,
   hitWobble: 0.12,
   headlightX: 0.56,
   headlightHeight: 0.42,

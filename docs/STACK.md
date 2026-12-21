@@ -46,7 +46,8 @@ Add new libraries here with their version and the reason, in the same commit tha
 | `test` | `vitest run` | 27 tests (12 engine, 5 wiring, 5 phase transitions and store actions, 5 module boundaries). |
 | `lint` | `oxlint src` | |
 | `typecheck` | `tsc -b` | |
-| `verify` | `npm run build && node scripts/verify.mjs [outDir] [baseUrl]` | Builds, serves `dist/` with `vite preview` on a free port (from 4173), runs 37 end-to-end checks plus perf sampling, and writes screenshots and `results.json` to `outDir` (default `docs/after/`). With a `baseUrl` it tests that server instead. The browser is `CHROME_PATH`, or the first one found of Chrome, Chromium, Brave, Edge (macOS, Linux, Windows paths) or Playwright's own Chromium. Exits 1 if any check fails. `results.json` also has `diagnostics`: phase, visibility and blur events per run. |
+| `verify:browser` | `npm run verify:browser` | Optional dedicated Chromium for restricted shells. Start in a regular terminal and leave running during verification. See README for cleanup. |
+| `verify` | `npm run build && node scripts/verify.mjs [outDir] [baseUrl]` | Builds, serves `dist/` with `vite preview` on a free port (from 4173), runs 64 end-to-end checks plus perf sampling, and writes screenshots and `results.json` to `outDir` (default `docs/after/`). With a `baseUrl` it tests that server instead. With no helper running, the browser is `CHROME_PATH`, or the first one found of Chrome, Chromium, Brave, Edge (macOS, Linux, Windows paths) or Playwright's own Chromium. Exits 1 if any check fails. `results.json` also has `diagnostics`: phase, visibility and blur events per run. |
 
 ## Build output (current)
 

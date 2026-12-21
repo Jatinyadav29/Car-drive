@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { STORAGE_KEYS, type QualityTier } from '../config';
+import { readGarage, saveGarage, validPaint, type Paints } from './garage';
+import { type CarId, STORAGE_KEYS, type QualityTier } from '../config';
 import { loadJSON, saveJSON } from '../engine/storage';
 import type { RunStats } from '../engine/types';
 import { transition, type Phase } from './phase';
@@ -8,12 +9,15 @@ export type { Phase } from './phase';
 
 export type CameraView = 'chase' | 'hood';
 export type QualitySetting = 'auto' | QualityTier;
+export type Transmission = 'auto' | 'manual';
 
 export interface Settings {
   muted: boolean;
   quality: QualitySetting;
   camera: CameraView;
   reducedMotion: boolean;
+  /** Gearbox mode (task 2.3). Older saved settings lack it and get the default. */
+  transmission: Transmission;
 }
 
 export interface BestRecord {
@@ -31,6 +35,7 @@ const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   camera: 'chase',
   reducedMotion: prefersReducedMotion,
+  transmission: 'auto',
 };
 
 const EMPTY_BEST: BestRecord = { score: 0, distance: 0, topSpeed: 0, bestCombo: 0 };
@@ -53,6 +58,12 @@ interface AppState {
   newBest: boolean;
   /** 0..1 model download progress. */
   loadProgress: number;
+  spinning: boolean;
+  rotation: number;
+  selectedCar: CarId;
+  paints: Paints;
+  setPaint: (color: string | null) => void;
+  selectCar: (id: CarId) => void;
   sceneReady: boolean;
   loadError: string | null;
   autoTier: QualityTier;
@@ -90,6 +101,24 @@ export const useGameStore = create<AppState>((set, get) => {
     lastRun: null,
     newBest: false,
     loadProgress: 0,
+    spinning: false,
+    rotation: 0,
+    ...readGarage(),
+    setPaint: color => {
+      const { selectedCar, phase, paints } = get();
+      if (phase !== 'garage' || (color !== null && !validPaint(color))) return;
+      const updated = { ...paints };
+      if (color === null) delete updated[selectedCar];
+      else updated[selectedCar] = color;
+      saveGarage(selectedCar, updated);
+      set({ paints: updated });
+    },
+    selectCar: (id) => {
+      const s = get();
+      if ((s.phase !== 'menu' && s.phase !== 'garage') || id === s.selectedCar) return;
+      saveGarage(id, s.paints);
+      set({ selectedCar: id, sceneReady: false, loadProgress: 0, loadError: null });
+    },
     sceneReady: false,
     loadError: null,
     autoTier: detectTier(),
@@ -100,7 +129,7 @@ export const useGameStore = create<AppState>((set, get) => {
       go('playing', { runId: get().runId + 1, lastRun: null, newBest: false });
     },
     toGarage: () => {
-      go('garage');
+      go('garage', { rotation: 0, spinning: !get().settings.reducedMotion });
     },
     pause: () => {
       go('paused');

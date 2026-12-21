@@ -30,6 +30,8 @@ export const TRAFFIC = {
   laneChangeTriggerNear: -38,
   /** Clear distance needed in the target lane. */
   laneChangeClearance: 14,
+  /** Margin on the room a row needs when the free lane moves (laneShiftDistance × this). */
+  laneShiftSafety: 1.15,
   /** Cluster window used to guarantee a free lane. */
   wallWindow: 9,
   /** Cones in a work-zone row are spread along this length. */

@@ -4,7 +4,9 @@ Every third-party asset in the game, with its author, source and licence. The au
 
 ## Car models
 
-All six are free downloads from Sketchfab. The optimised copies in `public/models/cars/optimized/` are **modified versions**: see [Changes made](#changes-made-to-every-car).
+Personal portfolio roster: Bentley Blue Train (starter) plus all six models below. All seven are unlocked and selectable on the start screen.
+
+All six are free downloads from Sketchfab. The optimised copies in `public/models/cars/optimized/` are **modified versions**: see [Changes made](#changes-made-to-the-six-additional-cars).
 
 | Car (`id`) | Model | Author | Licence |
 |---|---|---|---|
@@ -14,13 +16,13 @@ All six are free downloads from Sketchfab. The optimised copies in `public/model
 | `porsche-911-carrera-4s` | [(FREE) Porsche 911 Carrera 4S](https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf) | [Karol Miklas](https://sketchfab.com/karolmiklas) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | `lamborghini-revuelto` | [Lamborghini Revuelto](https://sketchfab.com/3d-models/lamborghini-revuelto-4258ff5b559c45f2a470344f0e04c8cd) | [Outlaw Games™](https://sketchfab.com/Outlaw_Games) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
 | `mercedes-amg-gt3` | [Mercedes-AMG GT3 Red Bull Racing](https://sketchfab.com/3d-models/mercedes-amg-gt3-red-bull-racing-035f061cb6624effbc483d5f9b5ecaba) | [VTX](https://sketchfab.com/VTX_car) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
-| (current player car) | Vehicle "Blue Train" Bentley | Anton Sereda (Sketchfab) | **Unconfirmed**: see ADR-009 and KNOWN_ISSUES H1 |
+| blue-train (starter) | [Vehicle "Blue Train" Bentley](https://sketchfab.com/3d-models/vehicle-blue-train-bentley-dccbd60ca5954cc09040f0554d9212cc) | [Anton Sereda](https://sketchfab.com/antonsereda) | [Sketchfab Standard](https://sketchfab.com/licenses) per compressed GLB metadata. Permissions unverified (H1). |
 
 Attribution line for the in-game credits screen (CC BY requires it wherever the model is shown):
 
 > "2021 BMW M4 Competition" by Ricy, CC BY-NC 4.0 · "Audi Rs7 Keyvany (Free)" by Ermakov, CC BY-NC 4.0 · "FREE 1975 Porsche 911 (930) Turbo" by Lionsharp Studios, CC BY 4.0 · "(FREE) Porsche 911 Carrera 4S" by Karol Miklas, CC BY-SA 4.0 · "Lamborghini Revuelto" by Outlaw Games™, CC BY-NC 4.0 · "Mercedes-AMG GT3 Red Bull Racing" by VTX, CC BY-NC-SA 4.0. All models modified (simplified, re-oriented, rescaled, wheels separated, recompressed).
 
-### Changes made to every car
+### Changes made to the six additional cars
 
 Made by `scripts/optimize-cars.mjs` (`npm run cars:optimize`). The CC licences require modifications to be indicated:
 

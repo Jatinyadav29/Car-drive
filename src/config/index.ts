@@ -6,6 +6,10 @@
 export * from './units';
 export * from './road';
 export * from './physics';
+export * from './engine';
+export * from './gearbox';
+export * from './resistance';
+export * from './handling';
 export * from './scoring';
 export * from './difficulty';
 export * from './traffic';
@@ -15,3 +19,4 @@ export * from './audio';
 export * from './input';
 export * from './storage';
 export * from './cars';
+export * from './profiles';

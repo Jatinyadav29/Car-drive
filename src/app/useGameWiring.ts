@@ -47,6 +47,12 @@ export function useGameWiring(surface: React.RefObject<HTMLDivElement | null>) {
         case 'laneRight':
           game.requestLane(1);
           break;
+        case 'shiftUp':
+          game.requestShift(1);
+          break;
+        case 'shiftDown':
+          game.requestShift(-1);
+          break;
       }
     });
     return () => {

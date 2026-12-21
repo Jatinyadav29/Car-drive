@@ -2,11 +2,11 @@ import {
   DIFFICULTY,
   LANE_CENTERS,
   OBSTACLES,
-  PLAYER,
   ROAD,
   TRAFFIC,
   type ObstacleKind,
 } from '../config';
+import { laneShiftDistance, playerCapabilities, type CarCapabilities } from './capabilities';
 import type { DifficultyParams } from './difficulty';
 import { lerp, smoothstep, type Rng } from './math';
 import type { Obstacle } from './types';
@@ -60,14 +60,23 @@ export class Traffic {
   private rowsLeft = 0;
 
   private readonly rng: Rng;
+  /** The player car the gaps are sized for (ADR-008). Set at run start. */
+  private caps: CarCapabilities;
 
-  constructor(rng: Rng) {
+  constructor(rng: Rng, caps: CarCapabilities = playerCapabilities()) {
     this.rng = rng;
+    this.caps = caps;
     this.pool = Array.from({ length: TRAFFIC.maxObstacles }, (_, i) => blankObstacle(i));
     this.reset();
   }
 
-  reset() {
+  get capabilities(): Readonly<CarCapabilities> {
+    return this.caps;
+  }
+
+  /** Clears the road. Pass `caps` to size the next run's gaps for a different car. */
+  reset(caps: CarCapabilities = this.caps) {
+    this.caps = caps;
     for (const o of this.pool) o.active = false;
     this.cursor = -DIFFICULTY.graceDistance;
     this.lastRowZ = 0;
@@ -117,7 +126,7 @@ export class Traffic {
     }
 
     let z = this.cursor;
-    const minPlayerSpeed = params.flowSpeed * PLAYER.brakeSpeedOverFlow;
+    const minPlayerSpeed = params.flowSpeed * this.caps.minSpeedOverFlow;
 
     // Lanes that parked hazards may not leave free, because moving traffic
     // will drift alongside them before reaching the player.
@@ -142,9 +151,9 @@ export class Traffic {
     const near = freeOptions.filter((l) => Math.abs(l - this.lastFreeLane) <= 1);
     const free = this.rng.pick(near.length > 0 ? near : freeOptions);
 
-    // Moving two lanes between rows needs more room at nitro speed.
+    // Moving the free lane needs room to steer across at the car's top speed.
     const shift = Math.abs(free - this.lastFreeLane);
-    const neededGap = (shift * ROAD.laneWidth * PLAYER.nitroSpeed * 1.15) / PLAYER.lateralSpeedHigh;
+    const neededGap = laneShiftDistance(this.caps, shift, ROAD.laneWidth) * TRAFFIC.laneShiftSafety;
     if (this.lastRowZ - z < neededGap) z = this.lastRowZ - neededGap;
 
     const others = LANES.filter((l) => l !== free);

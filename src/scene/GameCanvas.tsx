@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Component, useEffect, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CAMERA, PERFORMANCE, QUALITY, WORLD } from '../config';
@@ -11,6 +11,7 @@ import { CameraRig } from './CameraRig';
 import { Car } from './Car';
 import { Effects } from './Effects';
 import { Road } from './Road';
+import { Showroom, Turntable } from './Showroom';
 import { Sky } from './Sky';
 import { SpeedStreaks } from './SpeedStreaks';
 import { Streetlights } from './Streetlights';
@@ -48,24 +49,6 @@ function Lighting() {
   );
 }
 
-/** Compiles every shader once the car is in, so nothing hitches mid-run. */
-function Warmup() {
-  const { gl, scene, camera } = useThree();
-  const setSceneReady = useGameStore((s) => s.setSceneReady);
-  useEffect(() => {
-    let cancelled = false;
-    gl.compileAsync(scene, camera)
-      .catch(() => undefined)
-      .then(() => {
-        if (!cancelled) setSceneReady();
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [gl, scene, camera, setSceneReady]);
-  return null;
-}
-
 /** Steps quality down when frames run long (only with Quality: Auto). */
 function PerfMonitor() {
   const acc = useRef({ time: 0, frames: 0, warm: 0 });
@@ -76,7 +59,7 @@ function PerfMonitor() {
   useFrame((_, dt) => {
     const a = acc.current;
     const { settings, phase, downgradeQuality, sceneReady } = useGameStore.getState();
-    if (settings.quality !== 'auto' || phase === 'paused' || !sceneReady || document.hidden) return;
+    if (settings.quality !== 'auto' || phase === 'paused' || phase === 'garage' || !sceneReady || document.hidden) return;
     if (a.warm < PERFORMANCE.warmupSeconds) {
       a.warm += dt;
       return;
@@ -107,8 +90,11 @@ class ModelErrorBoundary extends Component<{ children: ReactNode }, { failed: bo
 }
 
 export default function GameCanvas() {
+  const selectedCar = useGameStore(s => s.selectedCar);
   const tier = useGameStore(selectTier);
+  const garage = useGameStore(s => s.phase === 'garage');
   const paused = useGameStore((s) => s.phase === 'paused');
+  const reducedMotion = useGameStore((s) => s.settings.reducedMotion);
   const profile = QUALITY[tier];
   const usePost = profile.bloom || profile.motionBlur;
 
@@ -127,24 +113,26 @@ export default function GameCanvas() {
         scene.background = new THREE.Color(WORLD.background);
         scene.fog = new THREE.Fog(WORLD.fogColor, WORLD.fogNear, WORLD.fogFar);
       }}
-      aria-label="Night highway: the Blue Train Bentley driving through traffic"
+      aria-label={garage ? "Garage turntable" : "Night highway driving through traffic"}
       role="img"
     >
       <GameLoop />
       <CameraRig />
-      <Lighting />
-      <Sky />
-      <Road />
-      <Streetlights />
-      <Trees fraction={profile.treeFraction} />
-      <Traffic />
-      {profile.streaks && <SpeedStreaks />}
-      <ModelErrorBoundary>
-        <Suspense fallback={null}>
-          <Car />
-          <Warmup />
-        </Suspense>
-      </ModelErrorBoundary>
+      <group visible={!garage}>
+        <Lighting />
+        <Sky />
+        <Road />
+        <Streetlights />
+        <Trees fraction={profile.treeFraction} />
+        <Traffic />
+        {profile.streaks && !reducedMotion && <SpeedStreaks />}
+      </group>
+      {garage && <Showroom />}
+      <Turntable>
+        <ModelErrorBoundary key={selectedCar}>
+          <Car id={selectedCar} />
+        </ModelErrorBoundary>
+      </Turntable>
       {usePost && <Effects bloom={profile.bloom} motionBlur={profile.motionBlur} multisampling={profile.antialias ? 4 : 0} />}
       <PerfMonitor />
     </Canvas>

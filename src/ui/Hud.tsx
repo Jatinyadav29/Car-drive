@@ -1,5 +1,5 @@
 import { createRef, useEffect, useState } from 'react';
-import { LIVES, PLAYER, SCORING } from '../config';
+import { LIVES, SCORING } from '../config';
 import { game } from '../engine/game';
 import { clamp } from '../engine/math';
 import { useGameStore } from '../state/store';
@@ -33,12 +33,14 @@ export function Hud() {
     flash: createRef<HTMLDivElement>(),
     popups: createRef<HTMLDivElement>(),
     speedlines: createRef<HTMLDivElement>(),
+    gear: createRef<HTMLSpanElement>(),
+    tach: createRef<HTMLProgressElement>(),
   }));
 
 
   useEffect(() => {
     let raf = 0;
-    const last = { score: '', speed: '', dist: '', lives: -1, mult: '' };
+    const last = { score: '', speed: '', dist: '', lives: -1, mult: '', gear: '' };
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const p = game.player;
@@ -49,7 +51,25 @@ export function Hud() {
       const dist = formatKm(game.stats.distance);
       if (dist !== last.dist && refs.dist.current) refs.dist.current.textContent = last.dist = dist;
 
-      const frac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+      const d = game.drivetrain;
+      const gear = `${d.mode === 'manual' ? 'M' : 'A'}${d.gear}`;
+      if (gear !== last.gear && refs.gear.current) {
+        refs.gear.current.textContent = last.gear = gear;
+        refs.gear.current.setAttribute('aria-label', `Gear ${gear}${d.shiftTimer > 0 ? ', shifting' : ''}`);
+      }
+      refs.gear.current?.classList.toggle('shifting', d.shiftTimer > 0);
+      refs.gear.current?.classList.toggle('limiter', d.motor.limiter);
+
+      if (refs.tach.current) {
+        refs.tach.current.value = d.motor.rpm;
+        refs.tach.current.setAttribute('aria-valuetext', `${Math.round(d.motor.rpm)} rpm, gear ${d.gear}`);
+        refs.tach.current.classList.toggle('redline', d.motor.rpm >= game.profile.engine.redlineRpm);
+        refs.tach.current.classList.toggle('limiter', d.motor.limiter);
+        refs.tach.current.classList.toggle('shifting', d.shiftTimer > 0);
+      }
+
+      const frac = clamp(p.speed / game.capabilities.topSpeed, 0, 1);
+      const reducedMotion = useGameStore.getState().settings.reducedMotion;
       refs.arc.current?.setAttribute('stroke-dashoffset', String(ARC_LENGTH * (1 - frac)));
       refs.arc.current?.classList.toggle('hot', p.boosting);
       if (refs.nitro.current) refs.nitro.current.style.transform = `scaleX(${p.nitro})`;
@@ -74,9 +94,9 @@ export function Hud() {
         refs.lives.current.setAttribute('aria-label', `${p.lives} of ${LIVES.max} lives left`);
       }
       refs.lives.current?.classList.toggle('shielded', p.invuln > 0);
-      if (refs.flash.current) refs.flash.current.style.opacity = String(p.flash * 0.6);
+      if (refs.flash.current) refs.flash.current.style.opacity = reducedMotion ? '0' : String(p.flash * 0.6);
       if (refs.speedlines.current) {
-        refs.speedlines.current.style.opacity = String(p.boosting ? 0.75 : clamp((frac - 0.6) * 1.5, 0, 0.4));
+        refs.speedlines.current.style.opacity = reducedMotion ? '0' : String(p.boosting ? 0.75 : clamp((frac - 0.6) * 1.5, 0, 0.4));
       }
     };
     raf = requestAnimationFrame(tick);
@@ -94,7 +114,11 @@ export function Hud() {
           el.className = 'popup hit';
           el.innerHTML = e.livesLeft > 0 ? `<b>CONTACT</b><span>${e.livesLeft} left</span>` : '<b>WRECKED</b>';
         }
-        el.addEventListener('animationend', () => el.remove());
+        const reducedMotion = useGameStore.getState().settings.reducedMotion;
+        const removePopup = () => el.remove();
+        if (reducedMotion) el.style.animation = 'none';
+        el.addEventListener('animationend', removePopup, { once: true });
+        window.setTimeout(removePopup, 1100);
         host.appendChild(el);
       }
     });
@@ -145,12 +169,24 @@ export function Hud() {
             <path d="M18 74 A52 52 0 0 1 122 74" className="arc-bg" />
             <path ref={refs.arc} d="M18 74 A52 52 0 0 1 122 74" className="arc" strokeDasharray={`${ARC_LENGTH} ${ARC_LENGTH}`} />
           </svg>
+          <span className="gear-readout" ref={refs.gear} aria-label="Gear">
+            A1
+          </span>
+          <progress
+            className="tachometer"
+            ref={refs.tach}
+            value={0}
+            max={game.profile.engine.limiterRpm}
+            aria-label="Engine RPM"
+            aria-valuetext="0 rpm"
+          />
           <div className="speed-readout">
             <span ref={refs.speed}>0</span>
             <em>km/h</em>
           </div>
           <div className="distance">
-            <span ref={refs.dist}>0.00</span> km
+            <span className="distance-label">DISTANCE</span>
+            <span><b ref={refs.dist}>0.00</b> km</span>
           </div>
         </div>
         <div className="nitro" ref={refs.nitroWrap}>

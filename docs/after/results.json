@@ -1,8 +1,48 @@
 {
   "checks": {
-    "loads and enables Drive": {
+    "loads and enables Quick Play": {
       "ok": true,
-      "detail": "1563 ms"
+      "detail": "1630 ms"
+    },
+    "AFTERSHIFT branding is consistent": {
+      "ok": true,
+      "detail": ""
+    },
+    "credits: seven distinct models, starter first and three links per car": {
+      "ok": true,
+      "detail": "https://sketchfab.com/3d-models/vehicle-blue-train-bentley-dccbd60ca5954cc09040f0554d9212cc, https://sketchfab.com/3d-models/2021-bmw-m4-competition-d3f07b471d9f4a2c9a2acf79d88a3645, https://sketchfab.com/3d-models/audi-rs7-keyvany-free-69ae23d5cc5048518fb058ff9a4ea543, https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e, https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf, https://sketchfab.com/3d-models/lamborghini-revuelto-4258ff5b559c45f2a470344f0e04c8cd, https://sketchfab.com/3d-models/mercedes-amg-gt3-red-bull-racing-035f061cb6624effbc483d5f9b5ecaba"
+    },
+    "menu preloads just the next car": {
+      "ok": true,
+      "detail": "blue-train-v2.glb, 2021_bmw_m4_competition.glb"
+    },
+    "garage: dragging turns the platform and pauses spin": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: previous wraps to the GT3": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: keyboard cycles back to starter": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: opens over the attract mode": {
+      "ok": true,
+      "detail": "{\"app\":\"garage\",\"sim\":\"menu\"}"
+    },
+    "garage: Esc returns to the start screen": {
+      "ok": true,
+      "detail": "{\"app\":\"menu\",\"sim\":\"menu\"}"
+    },
+    "garage: Enter starts a run": {
+      "ok": true,
+      "detail": "{\"app\":\"playing\",\"sim\":\"playing\"}"
+    },
+    "paused: Menu returns to the start screen": {
+      "ok": true,
+      "detail": ""
     },
     "Enter starts a run": {
       "ok": true,
@@ -10,15 +50,19 @@
     },
     "throttle raises speed above cruise": {
       "ok": true,
-      "detail": "205 km/h"
+      "detail": "199 km/h"
+    },
+    "the auto gearbox runs up the gears with the rpm in range": {
+      "ok": true,
+      "detail": "gear 6, 5693 rpm"
     },
     "Q/E hops one lane": {
       "ok": true,
-      "detail": "2 → 1"
+      "detail": "0 → 1"
     },
     "Space boosts with nitro": {
       "ok": true,
-      "detail": "265 km/h"
+      "detail": "206 km/h"
     },
     "no long frame on first nitro (shader warm-up)": {
       "ok": true,
@@ -26,7 +70,7 @@
     },
     "near misses register and build a combo": {
       "ok": true,
-      "detail": "10 near misses, score 3679"
+      "detail": "10 near misses, score 4239"
     },
     "Esc pauses: simulation frozen and menu shown": {
       "ok": true,
@@ -35,6 +79,14 @@
     "Esc resumes": {
       "ok": true,
       "detail": ""
+    },
+    "manual gearbox: the setting persists, X shifts up, and the box never shifts by itself": {
+      "ok": true,
+      "detail": "manual, 5 → 6 → 6, HUD M6, 3799 rpm, tach 3791/6800"
+    },
+    "manual gearbox: Z shifts down": {
+      "ok": true,
+      "detail": "6 → 5"
     },
     "hiding the tab auto-pauses": {
       "ok": true,
@@ -50,15 +102,15 @@
     },
     "three hits end the run with a results screen": {
       "ok": true,
-      "detail": "BODYWORK SPENT | RUN OVER | 4,888 | NEW BEST | DISTANCE | 2.22 km | TOP SPEED | 265 km/h | NEAR MISSES | 12 | BEST COMBO | 8 | DRIVE AGAIN |"
+      "detail": "AFTERSHIFT · NIGHT RUN COMPLETE | RUN OVER | RUN SCORE | 4,712 | NEW BEST | DISTANCE | 2.14 km | TOP SPEED | 253 km/h | NEAR MISSES | 10 | B"
     },
     "game over shows the real top speed (old bug: always 0)": {
       "ok": true,
-      "detail": "265 km/h"
+      "detail": "253 km/h"
     },
     "high score saved to localStorage": {
       "ok": true,
-      "detail": "{\"score\":4888,\"distance\":2219.6685276763055,\"topSpeed\":73.61111111111111,\"bestCombo\":8}"
+      "detail": "{\"score\":4712,\"distance\":2139.954329484892,\"topSpeed\":70.19196523287968,\"bestCombo\":9}"
     },
     "R restarts from game over": {
       "ok": true,
@@ -66,17 +118,97 @@
     },
     "best score shown after reload": {
       "ok": true,
-      "detail": "Best 4,888 · 2.22 km · 265 km/h"
+      "detail": "Personal Best 4,7122.14 km · 253 km/h"
     },
     "no heap growth across 5 runs": {
       "ok": true,
-      "detail": "22.8 → 21.9 MB"
+      "detail": "55.8 → 42.2 MB"
+    },
+    "all seven driving profiles load and restore the starter": {
+      "ok": true,
+      "detail": "[{\"id\":\"bmw-m4\",\"gears\":8,\"cap\":310},{\"id\":\"audi-rs7-keyvany\",\"gears\":8,\"cap\":315},{\"id\":\"porsche-930-turbo\",\"gears\":4,\"cap\":270},{\"id\":\"porsche-911-carrera-4s\",\"gears\":8,\"cap\":330},{\"id\":\"lamborghini-revuelto\",\"gears\":8,\"cap\":380},{\"id\":\"mercedes-amg-gt3\",\"gears\":6,\"cap\":320},{\"id\":\"blue-train\",\"gears\":6,\"cap\":265}]"
+    },
+    "drive model: bmw-m4": {
+      "ok": true,
+      "detail": "{\"cap\":310,\"width\":2.093,\"length\":4.794,\"tach\":true}"
+    },
+    "drive model: audi-rs7-keyvany": {
+      "ok": true,
+      "detail": "{\"cap\":315,\"width\":2.095,\"length\":5.009,\"tach\":true}"
+    },
+    "drive model: porsche-930-turbo": {
+      "ok": true,
+      "detail": "{\"cap\":270,\"width\":1.894,\"length\":4.29,\"tach\":true}"
+    },
+    "drive model: porsche-911-carrera-4s": {
+      "ok": true,
+      "detail": "{\"cap\":330,\"width\":2.043,\"length\":4.519,\"tach\":true}"
+    },
+    "drive model: lamborghini-revuelto": {
+      "ok": true,
+      "detail": "{\"cap\":380,\"width\":2.264,\"length\":4.945,\"tach\":true}"
+    },
+    "drive model: mercedes-amg-gt3": {
+      "ok": true,
+      "detail": "{\"cap\":320,\"width\":2.093,\"length\":4.745,\"tach\":true}"
+    },
+    "drive model: blue-train": {
+      "ok": true,
+      "detail": "{\"cap\":265,\"width\":2.1,\"length\":5.5202650007804,\"tach\":true}"
+    },
+    "rapid swaps retain the last mesh": {
+      "ok": true,
+      "detail": "{\"id\":\"audi-rs7-keyvany\",\"length\":5.009}"
+    },
+    "garage: Audi stats reflect the profile": {
+      "ok": true,
+      "detail": "Top speed 275 km/h Nitro cap 315 km/h Peak torque 800 Nm"
+    },
+    "garage: colour stays with the selected car": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: reload restores car and paint": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: custom paint persists and original resets just one car": {
+      "ok": true,
+      "detail": ""
     },
     "no console errors (desktop)": {
       "ok": true,
       "detail": ""
     },
-    "mobile: tap Drive starts": {
+    "dev tools chunk is not loaded without ?gui": {
+      "ok": true,
+      "detail": ""
+    },
+    "?gui shows the config panel and FPS meter": {
+      "ok": true,
+      "detail": "60 fps · 16.7 ms · max 17 ms"
+    },
+    "panel edits apply live (throttleSpeed → 150 km/h)": {
+      "ok": true,
+      "detail": "150 km/h"
+    },
+    "typing in the panel does not drive the game": {
+      "ok": true,
+      "detail": "playing → playing"
+    },
+    "no page errors (dev tools)": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: mobile paint selection": {
+      "ok": true,
+      "detail": ""
+    },
+    "garage: touch selects and restores a car": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: tap Quick Play starts": {
       "ok": true,
       "detail": ""
     },
@@ -100,6 +232,18 @@
       "ok": true,
       "detail": ""
     },
+    "mobile: no gear buttons in auto mode": {
+      "ok": true,
+      "detail": ""
+    },
+    "mobile: the + button shifts up (and is not read as a lane tap)": {
+      "ok": true,
+      "detail": "4 → 5"
+    },
+    "mobile: the − button shifts down": {
+      "ok": true,
+      "detail": "5 → 4"
+    },
     "mobile: HUD and touch buttons do not overlap": {
       "ok": true,
       "detail": ""
@@ -114,43 +258,43 @@
     }
   },
   "perf": {
-    "loadToPlayableMs": 1563,
+    "loadToPlayableMs": 1630,
     "menu": {
       "fps": 60,
       "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
       "drawCalls": 53,
-      "heapMB": 20.5
+      "heapMB": 27
     },
     "nitro": {
       "fps": 60,
       "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
-      "drawCalls": 56,
-      "heapMB": 24.6
+      "drawCalls": 57,
+      "heapMB": 31.2
     },
     "cruise": {
       "fps": 60,
-      "p95FrameMs": 16.7,
+      "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
-      "drawCalls": 66,
-      "heapMB": 20.9
+      "drawCalls": 64,
+      "heapMB": 23.4
     },
     "heapAcrossRestartsMB": [
-      22.8,
-      21.9
+      55.8,
+      42.2
     ],
     "tier_high": {
       "fps": 60,
-      "p95FrameMs": 16.7,
+      "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
       "drawCalls": 66,
-      "heapMB": 22.5
+      "heapMB": 29.9
     },
     "tier_high_long": [
       {
-        "ms": 117,
-        "at": 159,
+        "ms": 50,
+        "at": 92,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -159,7 +303,7 @@
       },
       {
         "ms": 117,
-        "at": 709,
+        "at": 625,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -168,7 +312,7 @@
       },
       {
         "ms": 150,
-        "at": 1075,
+        "at": 875,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -180,13 +324,13 @@
       "fps": 60,
       "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
-      "drawCalls": 64,
-      "heapMB": 22.2
+      "drawCalls": 62,
+      "heapMB": 17.6
     },
     "tier_medium_long": [
       {
-        "ms": 100,
-        "at": 573,
+        "ms": 133,
+        "at": 190,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -194,8 +338,26 @@
         "level": 0
       },
       {
-        "ms": 150,
-        "at": 956,
+        "ms": 133,
+        "at": 807,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      },
+      {
+        "ms": 133,
+        "at": 1024,
+        "phase": "menu",
+        "boost": false,
+        "speed": 70,
+        "kinds": "",
+        "level": 0
+      },
+      {
+        "ms": 67,
+        "at": 1090,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -205,15 +367,15 @@
     ],
     "tier_low": {
       "fps": 60,
-      "p95FrameMs": 16.7,
+      "p95FrameMs": 16.8,
       "maxFrameMs": 16.8,
-      "drawCalls": 42,
-      "heapMB": 18.7
+      "drawCalls": 48,
+      "heapMB": 29.6
     },
     "tier_low_long": [
       {
         "ms": 100,
-        "at": 560,
+        "at": 568,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -221,8 +383,8 @@
         "level": 0
       },
       {
-        "ms": 83,
-        "at": 876,
+        "ms": 100,
+        "at": 768,
         "phase": "menu",
         "boost": false,
         "speed": 70,
@@ -232,17 +394,63 @@
     ],
     "mobile": {
       "fps": 60,
-      "p95FrameMs": 16.8,
+      "p95FrameMs": 16.7,
       "maxFrameMs": 16.8,
-      "drawCalls": 50,
-      "heapMB": 21
+      "drawCalls": 39,
+      "heapMB": 35.7
     }
+  },
+  "diagnostics": {
+    "desktop": [
+      [
+        230,
+        "phase",
+        "menu"
+      ],
+      [
+        1094,
+        "phase",
+        "garage"
+      ],
+      [
+        1391,
+        "phase",
+        "playing"
+      ],
+      [
+        2474,
+        "phase",
+        "paused"
+      ],
+      [
+        2507,
+        "phase",
+        "menu"
+      ],
+      [
+        2541,
+        "phase",
+        "garage"
+      ]
+    ],
+    "devTools": [
+      [
+        37,
+        "phase",
+        "menu"
+      ],
+      [
+        2447,
+        "phase",
+        "playing"
+      ]
+    ]
   },
   "desktopErrors": [],
   "longFrames": [
     {
-      "ms": 133,
-      "at": 736,
+      "ms": 83,
+      "at": 740,
       "phase": "menu",
       "boost": false,
       "speed": 70,
@@ -250,11 +458,20 @@
       "level": 0
     },
     {
-      "ms": 150,
-      "at": 1103,
+      "ms": 117,
+      "at": 923,
       "phase": "menu",
       "boost": false,
       "speed": 70,
+      "kinds": "",
+      "level": 0
+    },
+    {
+      "ms": 450,
+      "at": 3190,
+      "phase": "menu",
+      "boost": false,
+      "speed": 84,
       "kinds": "",
       "level": 0
     }

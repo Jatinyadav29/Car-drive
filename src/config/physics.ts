@@ -1,4 +1,4 @@
-/** The player car's handling (arcade target-speed model, ADR-002) and nitro. */
+/** The player car's handling (arcade target-speed model, ADR-002, driven by the engine and gearbox since 2.2, with road load since 2.4) and nitro. */
 import { kmh } from './units';
 
 export const PLAYER = {
@@ -14,17 +14,27 @@ export const PLAYER = {
   nitroSpeed: kmh(265),
   /** Holding brake, as a fraction of traffic flow speed (always faster than traffic). */
   brakeSpeedOverFlow: 1.25,
-  accel: 11,
-  nitroAccel: 24,
+  /**
+   * Below its target speed the car accelerates with engine torque through the
+   * gearbox (task 2.2). Throttle demand is the speed gap over `throttleBand`
+   * (so small cruise-speed ramps don't kick the box down), never less than
+   * `minThrottle` while below target, so the car always reaches it.
+   */
+  throttleBand: 3,
+  minThrottle: 0.2,
+  /** Brake deceleration above the target, on top of drag and rolling resistance (task 2.4). */
   brakeDecel: 32,
-  /** Natural deceleration when above target speed without braking. */
-  coastDecel: 9,
-  /** Max sideways speed at low / high forward speed. */
+  /**
+   * Arcade lift-off deceleration above the target without braking, on top of
+   * drag, rolling resistance and engine braking (task 2.4), which alone are
+   * only 1–2 m/s². Nitro's push is `ENGINE.nitroTorque`.
+   */
+  liftOffDecel: 7,
+  /** Max sideways speed at low / high forward speed. How quickly the car gets there is `HANDLING` (2.5). */
   lateralSpeedLow: 11,
   lateralSpeedHigh: 15,
-  lateralResponse: 12,
   /** Proportional gain when auto-steering towards a swiped lane. */
-  laneSeekGain: 1.6,
+  laneSeekGain: 2.2,
   laneSnapEpsilon: 0.08,
   /** Gap from the road edge the car may not cross. */
   edgeMargin: 0.25,

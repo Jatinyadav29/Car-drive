@@ -16,6 +16,31 @@ describe('engine ↔ store wiring', () => {
   });
   afterEach(() => unwire());
 
+  it('clears stale load state, drives the selected car and prevents swaps during play', () => {
+    store.setState({ sceneReady: true, loadProgress: 1, loadError: 'old' });
+    store.getState().selectCar('porsche-930-turbo');
+    expect(store.getState()).toMatchObject({ sceneReady: false, loadProgress: 0, loadError: null });
+    store.getState().setSceneReady();
+    store.getState().startRun();
+    expect(game.profile.gearbox.ratios).toHaveLength(4);
+    store.getState().selectCar('bmw-m4');
+    expect(store.getState().selectedCar).toBe('porsche-930-turbo');
+    store.getState().pause();
+    store.getState().startRun();
+    expect(game.profile.gearbox.ratios).toHaveLength(4);
+  });
+
+  it('respects reduced motion and drives the car selected in the garage', () => {
+    store.setState({ settings: { ...initial.settings, reducedMotion: true } });
+    store.getState().toGarage();
+    expect(store.getState().spinning).toBe(false);
+    store.getState().selectCar('lamborghini-revuelto');
+    expect(game.phase).toBe('menu');
+    store.getState().setSceneReady();
+    store.getState().startRun();
+    expect(game.profile.engine.redlineRpm).toBe(9500);
+  });
+
   it('applies store phase actions to the engine', () => {
     store.getState().startRun();
     expect(game.phase).toBe('playing');
@@ -67,6 +92,14 @@ describe('engine ↔ store wiring', () => {
     const s = store.getState();
     expect(s.phase).toBe('over');
     expect(s.lastRun?.score).toBe(Math.round(game.stats.score));
+  });
+
+  it('applies the gearbox setting to the engine', () => {
+    expect(game.shiftMode).toBe('auto');
+    store.getState().updateSettings({ transmission: 'manual' });
+    expect(game.shiftMode).toBe('manual');
+    store.getState().updateSettings({ transmission: 'auto' });
+    expect(game.shiftMode).toBe('auto');
   });
 
   it('stops applying changes once unwired', () => {

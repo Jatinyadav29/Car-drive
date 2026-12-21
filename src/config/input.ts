@@ -9,6 +9,9 @@ export const CONTROLS = {
   /** Discrete lane hops (handy on keyboards too). */
   laneLeft: ['KeyQ'],
   laneRight: ['KeyE'],
+  /** Manual gearbox (task 2.3). Ignored in auto mode. */
+  shiftUp: ['KeyX'],
+  shiftDown: ['KeyZ'],
   pause: ['Escape', 'KeyP'],
   mute: ['KeyM'],
   camera: ['KeyC'],

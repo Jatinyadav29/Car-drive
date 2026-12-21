@@ -1,4 +1,4 @@
-import { chromium } from 'playwright-core';
+import { openBrowser } from './verify-browser.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { preview } from 'vite';
@@ -9,33 +9,10 @@ import { preview } from 'vite';
 //
 // `npm run verify` builds first, then this script serves dist/ with `vite preview` on a free
 // port and stops it at the end. Pass a baseUrl to test a server you run yourself instead.
-// The browser is CHROME_PATH, or the first Chromium-based browser found (see BROWSERS).
+// Use the dedicated test browser when running, otherwise launch CHROME_PATH or a detected browser.
 // Exits with code 1 if any check fails.
 const OUT = process.argv[2] ?? 'docs/after';
 const BASE_ARG = process.argv[3];
-
-const BROWSERS = [
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
-  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-  '/usr/bin/google-chrome',
-  '/usr/bin/google-chrome-stable',
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-];
-
-function findBrowser() {
-  if (process.env.CHROME_PATH) {
-    if (fs.existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
-    throw new Error(`CHROME_PATH does not exist: ${process.env.CHROME_PATH}`);
-  }
-  const candidates = [...BROWSERS, chromium.executablePath()];
-  const found = candidates.find((p) => p && fs.existsSync(p));
-  if (found) return found;
-  throw new Error(`No Chromium-based browser found. Set CHROME_PATH. Tried:\n  ${candidates.join('\n  ')}`);
-}
 
 /** Serves dist/ with vite preview on a free port, unless a baseUrl was given. */
 async function startServer() {
@@ -47,11 +24,10 @@ async function startServer() {
   return { base, close: () => server.close() };
 }
 
-const EXE = findBrowser();
+fs.mkdirSync(OUT, { recursive: true });
 const server = await startServer();
 const URL = server.base + '?debug';
-console.log(`verify: ${server.base} with ${path.basename(EXE)}`);
-fs.mkdirSync(OUT, { recursive: true });
+console.log(`verify: ${server.base}`);
 const results = { checks: {}, perf: {}, diagnostics: {} };
 const check = (name, ok, detail = '') => {
   results.checks[name] = { ok: !!ok, detail };
@@ -117,7 +93,7 @@ async function sample(page, ms) {
 const G = (page, fn) => page.evaluate(fn);
 const state = (page) => G(page, () => {
   const g = window.__game;
-  return { phase: g.phase, x: g.player.x, speed: g.player.speed, lives: g.player.lives, boosting: g.player.boosting, combo: g.combo, score: g.stats.score, distance: g.stats.distance, nearMisses: g.stats.nearMisses, laneTarget: g.laneTarget };
+  return { phase: g.phase, x: g.player.x, speed: g.player.speed, lives: g.player.lives, boosting: g.player.boosting, combo: g.combo, score: g.stats.score, distance: g.stats.distance, nearMisses: g.stats.nearMisses, laneTarget: g.laneTarget, gear: g.drivetrain.gear, rpm: g.drivetrain.motor.rpm };
 });
 
 async function waitReady(page) {
@@ -151,8 +127,9 @@ async function autopilot(page, ms) {
   }
 }
 
-const browser = await chromium.launch({ executablePath: EXE, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+let browser;
 try {
+  browser = await openBrowser();
   // ================= DESKTOP =================
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -162,22 +139,56 @@ try {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
     const debugChunks = [];
+    const carsRequested = new Set();
+    page.on('request', r => {
+      const file = r.url().split('/').pop();
+      if (file.endsWith('.glb')) carsRequested.add(file);
+    });
     page.on('request', (r) => /\/assets\/debug-/.test(r.url()) && debugChunks.push(r.url()));
 
     const t0 = Date.now();
     await page.goto(URL);
     await waitReady(page);
     results.perf.loadToPlayableMs = Date.now() - t0;
-    check('loads and enables Drive', true, `${results.perf.loadToPlayableMs} ms`);
+    check('loads and enables Quick Play', true, `${results.perf.loadToPlayableMs} ms`);
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `${OUT}/01-start-screen.png` });
     results.perf.menu = await sample(page, 2000);
 
-    // Garage phase (placeholder screen until task 3.3): menu → garage → Esc → menu.
+    check('AFTERSHIFT branding is consistent', await page.title() === 'AFTERSHIFT'
+      && await page.getByRole('heading', { name: 'AFTERSHIFT', exact: true }).isVisible()
+      && (await (await page.request.get(server.base + 'manifest.webmanifest')).json()).name === 'AFTERSHIFT');
+    await page.getByRole('button', { name: 'Credits' }).click();
+    const credits = page.getByRole('dialog', { name: 'Credits' });
+    const rows = credits.locator('li');
+    const sources = await rows.locator('a:first-child').evaluateAll(links => links.map(link => link.href));
+    check('credits: seven distinct models, starter first and three links per car',
+      await credits.isVisible() && new Set(sources).size === 7 && (await rows.first().innerText()).includes('Bentley Blue Train · Starter')
+      && await rows.locator('a').count() === 21, sources.join(', '));
+    await credits.getByRole('button', { name: 'Close' }).click();
+
+    check('menu preloads just the next car', carsRequested.size === 2 && carsRequested.has('2021_bmw_m4_competition.glb'), [...carsRequested].join(', '));
+
+    // Showroom: menu → garage → Esc → menu.
     const phases = () => G(page, () => ({ app: window.__store.getState().phase, sim: window.__game.phase }));
-    await G(page, () => window.__store.getState().toGarage());
+    await page.getByRole('button', { name: 'Garage' }).click();
     await page.waitForTimeout(300);
     const inGarage = await phases();
+    await page.getByText('Pause spin').click();
+    await page.screenshot({ path: OUT + '/garage.png' });
+    const drag = await page.locator('.showroom-drag').boundingBox();
+    await page.mouse.move(400, drag.y + drag.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(640, drag.y + drag.height / 2, { steps: 5 });
+    await page.mouse.up();
+    const turned = await G(page, () => window.__store.getState().rotation);
+    check('garage: dragging turns the platform and pauses spin', turned > 1 && await page.getByText('Auto spin').isVisible());
+    await page.getByLabel('Previous car').click();
+    await page.waitForSelector('.showroom .primary:enabled');
+    check('garage: previous wraps to the GT3', await page.locator('.showroom h1').innerText().then(text => text.includes('GT3')));
+    await page.keyboard.press('ArrowRight');
+    await page.waitForSelector('.showroom .primary:enabled');
+    check('garage: keyboard cycles back to starter', await G(page, () => window.__store.getState().selectedCar === 'blue-train'));
     const garageShown = await page.locator('#garage-title').isVisible();
     check('garage: opens over the attract mode', inGarage.app === 'garage' && inGarage.sim === 'menu' && garageShown, JSON.stringify(inGarage));
     await page.keyboard.press('Escape');
@@ -185,7 +196,7 @@ try {
     const back = await phases();
     const startShown = await page.locator('.start-screen').isVisible();
     check('garage: Esc returns to the start screen', back.app === 'menu' && startShown, JSON.stringify(back));
-    await G(page, () => window.__store.getState().toGarage());
+    await page.getByRole('button', { name: 'Garage' }).click();
     await page.waitForTimeout(200);
     await page.keyboard.press('Enter');
     await page.waitForTimeout(300);
@@ -205,14 +216,18 @@ try {
     await page.screenshot({ path: `${OUT}/02-driving.png` });
     const s1 = await state(page);
     check('throttle raises speed above cruise', s1.speed * 3.6 > 150, `${(s1.speed * 3.6).toFixed(0)} km/h`);
+    check('the auto gearbox runs up the gears with the rpm in range', s1.gear >= 3 && s1.rpm > 850 && s1.rpm < 6820, `gear ${s1.gear}, ${s1.rpm.toFixed(0)} rpm`);
 
-    // Q/E lane hop
+    // A hop starts from the active target, while a collision cancels it.
+    // Let the last autopilot hop settle and isolate this input from random hits.
+    await G(page, () => { window.__game.player.invuln = 3; });
+    await page.waitForFunction(() => window.__game.laneTarget === null, null, { timeout: 2000 });
     const lane0 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
     const hopKey = lane0 === 0 ? 'KeyE' : 'KeyQ';
     await page.keyboard.press(hopKey);
     await page.waitForTimeout(700);
     const lane1 = await G(page, () => window.__game.nearestLane(window.__game.player.x));
-    check('Q/E hops one lane', Math.abs(lane1 - lane0) === 1, `${lane0} → ${lane1}`);
+    check('Q/E hops one lane', lane1 === lane0 + (hopKey === 'KeyE' ? 1 : -1), `${lane0} → ${lane1}`);
 
     // Nitro (shielded so a stray hit can't cancel the boost mid-check)
     // Full tank too: a hit or an empty tank just before this point made the check flaky (M9).
@@ -247,6 +262,37 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     check('Esc resumes', (await state(page)).phase === 'playing');
+
+    // Manual gearbox (2.3): pick it in the pause menu, then shift with X / Z.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    await page.getByRole('radiogroup', { name: 'Gearbox' }).getByRole('radio', { name: 'Manual' }).click();
+    const savedMode = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.settings.v2') || '{}').transmission);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    // Start from 5th, so both shifts are real (the car is usually in 6th by now).
+    await G(page, () => { const g = window.__game; g.player.invuln = 6; g.drivetrain.gear = 5; g.drivetrain.shiftTimer = 0; });
+    const g0 = (await state(page)).gear;
+    await page.keyboard.press('KeyX');
+    await page.waitForTimeout(400);
+    const g1 = (await state(page)).gear;
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(2500);
+    await page.keyboard.up('KeyW');
+    const g2 = await state(page);
+    const gearText = await page.textContent('.gear-readout');
+    const tach = await page.evaluate(() => {
+      const el = document.querySelector('progress.tachometer');
+      return el ? { value: el.value, max: el.max } : null;
+    });
+    check('manual gearbox: the setting persists, X shifts up, and the box never shifts by itself',
+      savedMode === 'manual' && g0 === 5 && g1 === 6 && g2.gear === g1 && gearText === `M${g1}` && !!tach && tach.max === 6800,
+      `${savedMode}, ${g0} → ${g1} → ${g2.gear}, HUD ${gearText}, ${g2.rpm.toFixed(0)} rpm, tach ${tach?.value.toFixed(0)}/${tach?.max}`);
+    await page.keyboard.press('KeyZ');
+    await page.waitForTimeout(400);
+    const g3 = (await state(page)).gear;
+    check('manual gearbox: Z shifts down', g3 === g1 - 1, `${g1} → ${g3}`);
+    await G(page, () => window.__store.getState().updateSettings({ transmission: 'auto' }));
 
     // Tab hidden → auto pause
     await page.evaluate(() => {
@@ -335,6 +381,86 @@ try {
     results.perf.heapAcrossRestartsMB = [+heap0.toFixed(1), +heap1.toFixed(1)];
     check('no heap growth across 5 runs', heap1 - heap0 < 15, `${heap0.toFixed(1)} → ${heap1.toFixed(1)} MB`);
 
+    // Test physics through the debug engine without changing the rendered mesh (3.2).
+    const profiles = await G(page, () => {
+      const g = window.__game;
+      const ids = ['bmw-m4', 'audi-rs7-keyvany', 'porsche-930-turbo', 'porsche-911-carrera-4s',
+        'lamborghini-revuelto', 'mercedes-amg-gt3', 'blue-train'];
+      const readings = ids.map(id => {
+        g.startCar(id);
+        return { id, gears: g.profile.gearbox.ratios.length, cap: Math.round(g.capabilities.topSpeed * 3.6) };
+      });
+      g.toMenu();
+      return readings;
+    });
+    check('all seven driving profiles load and restore the starter',
+      profiles.map(p => p.gears).join() === '8,8,4,8,8,6,6' && new Set(profiles.map(p => p.cap)).size === 7,
+      JSON.stringify(profiles));
+
+
+    // Exercise real GLBs, shader warmup, rig bounds and profile selection together.
+    for (const { id, cap } of profiles) {
+      await page.evaluate((carId) => window.__store.getState().selectCar(carId), id);
+      await page.waitForFunction(() => {
+        const s = window.__store.getState();
+        return s.sceneReady || s.loadError;
+      }, null, { timeout: 60000 });
+      const error = await G(page, () => window.__store.getState().loadError);
+      if (error) throw new Error(id + ': ' + error);
+      await page.click('button.primary.big');
+      await page.waitForSelector('progress.tachometer');
+      const measured = await G(page, () => {
+        const g = window.__game;
+        return { cap: Math.round(g.capabilities.topSpeed * 3.6), width: g.player.halfWidth * 2,
+          length: g.player.halfLength * 2, tach: document.querySelector('progress.tachometer').max === g.profile.engine.limiterRpm };
+      });
+      check('drive model: ' + id, measured.cap === cap && measured.tach && measured.width > 1 && measured.length > 3,
+        JSON.stringify(measured));
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: OUT + '/drive-' + id + '.png' });
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Menu' }).click();
+    }
+
+    await page.evaluate(() => window.__store.getState().selectCar('mercedes-amg-gt3'));
+    await page.evaluate(() => window.__store.getState().selectCar('porsche-930-turbo'));
+    await page.evaluate(() => window.__store.getState().selectCar('audi-rs7-keyvany'));
+    await page.waitForSelector('button.primary.big:not([disabled])', { timeout: 60000 });
+    await page.waitForTimeout(500);
+    const latest = await G(page, () => ({ id: window.__store.getState().selectedCar, length: window.__game.player.halfLength * 2 }));
+    check('rapid swaps retain the last mesh', latest.id === 'audi-rs7-keyvany' && Math.abs(latest.length - 5.009) < 0.001, JSON.stringify(latest));
+    const garage = page.getByRole('button', { name: 'Garage' });
+    await garage.click();
+    const stats = await page.locator('.garage-stats').innerText();
+    check('garage: Audi stats reflect the profile', ['275', '315', '800'].every(value => stats.includes(value)), stats.replace(/\s+/g, ' '));
+    await page.getByLabel('Jade', { exact: true }).click();
+    await page.getByLabel('Next car').click();
+    await page.waitForSelector('.showroom .primary:enabled');
+    const original = page.getByRole('button', { name: 'Original' });
+    check('garage: colour stays with the selected car', await original.getAttribute('aria-pressed') === 'true');
+    await page.getByLabel('Custom colour').fill('#aabbcc');
+    await page.getByLabel('Previous car').click();
+    await page.waitForSelector('.showroom .primary:enabled');
+    await page.reload();
+    await waitReady(page);
+    await garage.click();
+    const jade = await page.getByLabel('Jade', { exact: true }).getAttribute('aria-pressed');
+    check('garage: reload restores car and paint', jade === 'true' && await page.locator('.showroom h1').innerText().then(text => text.includes('RS7')));
+    await page.screenshot({ path: OUT + '/garage-restored.png' });
+    await page.getByRole('button', { name: 'Drive' }).click();
+    await page.waitForSelector('progress.tachometer');
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: OUT + '/paint-road.png' });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await garage.click();
+    await page.getByLabel('Next car').click();
+    await page.waitForSelector('.showroom .primary:enabled');
+    const custom = await page.getByLabel('Custom colour').inputValue();
+    await original.click();
+    const saved = await G(page, () => JSON.parse(localStorage.getItem('bnr.garage.v1')));
+    check('garage: custom paint persists and original resets just one car',
+      custom === '#aabbcc' && !saved.paints['porsche-930-turbo'] && saved.paints['audi-rs7-keyvany'] === '#12b694');
     results.desktopErrors = errors;
     results.longFrames = await page.evaluate(() => window.__long ?? []);
     check('no console errors (desktop)', errors.length === 0, errors.join(' / '));
@@ -370,6 +496,9 @@ try {
     await page.waitForTimeout(100);
     const afterKey = (await state(page)).phase;
     await field.fill('150');
+    // Shielded: a stray hit drops the car to the brake floor, and the engine
+    // (2.2) can't climb back to 150 km/h inside the wait.
+    await G(page, () => { window.__game.player.invuln = 5; });
     await field.press('Enter');
     await page.waitForTimeout(3000);
     const tuned = await state(page);
@@ -410,9 +539,20 @@ try {
     await waitReady(page);
     await page.waitForTimeout(1000);
     await page.screenshot({ path: `${OUT}/09-mobile-start.png` });
+    await page.getByRole('button', { name: 'Garage' }).tap();
+    await page.getByLabel('Next car').tap();
+    await page.waitForSelector('.showroom .primary:enabled');
+    await page.getByLabel('Cobalt', { exact: true }).tap();
+    check('garage: mobile paint selection', await page.getByLabel('Cobalt', { exact: true }).getAttribute('aria-pressed') === 'true');
+    await page.screenshot({ path: OUT + '/garage-mobile.png' });
+    await page.getByLabel('Previous car').tap();
+    await page.waitForSelector('.showroom .primary:enabled');
+    const ready = await G(page, () => window.__store.getState().selectedCar === 'blue-train');
+    check('garage: touch selects and restores a car', ready);
+    await page.getByRole('button', { name: '← Menu' }).tap();
     await page.tap('button.primary.big');
     await page.waitForTimeout(1500);
-    check('mobile: tap Drive starts', (await state(page)).phase === 'playing');
+    check('mobile: tap Quick Play starts', (await state(page)).phase === 'playing');
     const touchUi = await page.isVisible('.touch-controls');
     check('mobile: touch controls shown', touchUi);
     await page.screenshot({ path: `${OUT}/10-mobile-playing.png` });
@@ -452,9 +592,31 @@ try {
     await touch('touchEnd');
     check('mobile: holding Brake brakes', braking);
 
+    // Manual gearbox: −/+ buttons appear above Brake and Nitro and shift on touch-down.
+    check('mobile: no gear buttons in auto mode', (await page.locator('.shift-btn').count()) === 0);
+    await G(page, () => window.__store.getState().updateSettings({ transmission: 'manual' }));
+    await page.waitForTimeout(400);
+    await G(page, () => { const d = window.__game.drivetrain; d.gear = 4; d.shiftTimer = 0; });
+    const mg0 = (await state(page)).gear;
+    const up = await page.locator('.shift-btn.up').boundingBox();
+    const laneBeforeShift = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    await touch('touchStart', up.x + up.width / 2, up.y + up.height / 2);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    const mg1 = (await state(page)).gear;
+    const laneAfterShift = await G(page, () => window.__game.nearestLane(window.__game.player.x));
+    check('mobile: the + button shifts up (and is not read as a lane tap)', mg0 === 4 && mg1 === 5 && laneAfterShift === laneBeforeShift, `${mg0} → ${mg1}`);
+    const dn = await page.locator('.shift-btn.down').boundingBox();
+    await touch('touchStart', dn.x + dn.width / 2, dn.y + dn.height / 2);
+    await touch('touchEnd');
+    await page.waitForTimeout(500);
+    const mg2 = (await state(page)).gear;
+    check('mobile: the − button shifts down', mg2 === mg1 - 1, `${mg1} → ${mg2}`);
+    await page.screenshot({ path: `${OUT}/15-mobile-manual.png` });
+
     // Layout: nothing overlapping between HUD blocks and touch buttons
     const overlap = await page.evaluate(() => {
-      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn', '.shift-btn.up', '.shift-btn.down'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
       const hits = [];
       for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
         const [na, a] = els[i]; const [nb, b] = els[j];
@@ -467,6 +629,8 @@ try {
     await ctx.close();
 
     const ctx2 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+    // Manual mode, so the layout check covers the gear buttons too.
+    await ctx2.addInitScript(() => localStorage.setItem('bnr.settings.v2', JSON.stringify({ transmission: 'manual' })));
     const p2 = await ctx2.newPage();
     await p2.goto(URL);
     await waitReady(p2);
@@ -476,7 +640,7 @@ try {
     await p2.waitForTimeout(2500);
     await p2.screenshot({ path: `${OUT}/13-mobile-landscape-playing.png` });
     const overlapL = await p2.evaluate(() => {
-      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+      const els = ['.score-block', '.hud-actions', '.speedo', '.nitro', '.hold-btn.brake', '.nitro-btn', '.shift-btn.up', '.shift-btn.down'].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
       const hits = [];
       for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
         const [na, a] = els[i]; const [nb, b] = els[j];
@@ -492,8 +656,11 @@ try {
   fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results.perf, null, 1));
 } finally {
-  await browser.close();
-  await server.close();
+  try {
+    await browser?.close();
+  } finally {
+    await server.close();
+  }
 }
 
 const checks = Object.values(results.checks);

@@ -22,6 +22,10 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - (+) The spawner can reason about worst-case speeds (`nitroSpeed`, `lateralSpeedHigh`) to guarantee a free lane.
 - (−) No real drivetrain feel. M2 adds an engine/gearbox model *on top of* this for longitudinal speed. The spawner's safety maths must then use the car's real top speed and lateral speed (see ADR-008).
 
+**Update (task 2.2):** done as planned. Input still picks the target speed, but the acceleration towards it is engine torque through the gearbox (`engine/gearbox.ts`), and `topSpeed` is capped by the gearing at the limiter. Deceleration (brake, coast) stays target-based until drag and rolling resistance (2.4).
+
+**Update (task 2.4):** air drag, rolling resistance and engine braking now act on the car (`engine/resistance.ts`), and nitro is crank torque through the gear. The target-speed model still decides intent: below the target the car climbs with the net force, at the target it holds (a hold-throttle feed-forward keeps the rpm and throttle honest for audio), and above it an arcade `liftOffDecel` or `brakeDecel` is added to the road load, because real coasting (1–2 m/s²) is too slow for the game. `topSpeed` is also capped where nitro's drive force falls to drag.
+
 ## ADR-003: zustand for UI state only; per-frame values bypass React
 **Status:** Accepted
 **Decision:** The zustand store holds phase, settings, best record and load state. Values that change every frame (speed, score, nitro) are read from `game` and written to the DOM through refs in a `requestAnimationFrame` loop (`Hud.tsx`).
@@ -57,29 +61,26 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - Option B: record player and obstacle transforms (a snapshot ring buffer), which is simpler but bigger.
 - **Recommendation:** A, done before 6.4, as its own task.
 
-## ADR-008: Spawner fairness must track the player's real capabilities (Proposed)
-**Status:** Proposed (needed by M2, M3 and M5)
+## ADR-008: Spawner fairness must track the player's real capabilities
+**Status:** Accepted (task 2.0). The two-way term is still open (5.2).
 **Context:**
 - `traffic.ts` sizes row gaps from `PLAYER.nitroSpeed` and `PLAYER.lateralSpeedHigh`.
-- With gears, per-car stats (3 cars), upgrades (6.6) and two-way traffic (5.2), these stop being constants.
+- With gears, per-car stats (7 cars), upgrades (6.6) and two-way traffic (5.2), these stop being constants.
 **Decision (proposed):**
 - Pass a `CarCapabilities { topSpeed, lateralSpeed }` into `Traffic` at run start.
 - Two-way traffic gets its own closing-speed term.
 - Extend the 16-seed "never blocks every lane" test to every car × difficulty.
+**Update (task 2.0):** done, with three refinements.
+- `CarCapabilities` is `{ topSpeed, lateralSpeedLow, lateralSpeedHigh, minSpeedOverFlow }`. Lateral speed varies with forward speed, so the gap uses `lateralSpeedAt(caps, topSpeed)`. The work-zone look-ahead needs the brake floor, so that is a capability too.
+- The player physics reads the same object (`Game.start(caps)`), so the car can't be faster than the spawner assumes. `PLAYER` stays the source for the default car until 3.1.
+- There are no per-car stats or difficulty presets yet, so the tests use 4 capability profiles across the whole difficulty ramp. Rerun them with the real cars (3.1) and presets (5.1).
 
-## ADR-009: Car assets and licensing (Proposed)
-**Status:** Proposed (blocks 3.1–3.2)
-**Context:**
-- There is only one car model (Sketchfab, Anton Sereda). Its licence has not been confirmed for modification and redistribution.
-- M3 needs 3 cars.
-- The game also uses the "Bentley" name, a real brand.
-**Options:**
-- (a) Source 2 more CC-BY/CC0 models, ideally unbranded classic cars.
-- (b) Build stylized procedural cars.
-- (c) Re-skin the one model.
-- Separately, consider an unbranded title before a public release.
-**Decision:** Pending your choice.
-**Update (task 3.0):** six free Sketchfab cars were added and optimised (`docs/CREDITS.md`). Their licences: four are NonCommercial, as CC BY-NC (BMW M4, Audi RS7, Lamborghini Revuelto) or CC BY-NC-SA (Mercedes-AMG GT3). One is CC BY-SA (Porsche 911 Carrera 4S) and one CC BY (Porsche 930 Turbo). All are real brands, and the GT3 carries Red Bull and sponsor livery. They're fine for a non-commercial project with attribution. A commercial release would need the NC cars replaced, and generic names or liveries should be considered either way.
+## ADR-009: Car assets and licensing
+**Status:** Accepted for a personal, non-commercial portfolio project (3.0).
+
+The Bentley Blue Train remains the starter. Include all six optimised cars listed in CREDITS.md. All seven will be available immediately when selection lands. Use real specifications as a starting point for arcade-friendly handling.
+
+The credits dialog lists each model, creator, source and licence. The Bentley file identifies Sketchfab Standard. Evidence of permission to modify or redistribute it remains unresolved (H1). Revisit permissions, attribution, ShareAlike terms and brand use before any public release.
 
 ## ADR-010: Config split by domain (task 1.2)
 **Status:** Accepted (task 1.2)
