@@ -1,4 +1,5 @@
 import { audio } from '../engine/audio';
+import { upgradeCost } from '../engine/capabilities';
 import { selectTier, useGameStore, type Settings as SettingsShape } from '../state/store';
 
 interface Option<T> {
@@ -80,6 +81,15 @@ export function Settings() {
         onChange={set('camera')}
       />
       <Segmented
+        label="Gearbox"
+        value={settings.transmission}
+        options={[
+          { value: 'auto', label: 'Auto' },
+          { value: 'manual', label: 'Manual' },
+        ]}
+        onChange={set('transmission')}
+      />
+      <Segmented
         label="Motion"
         value={settings.reducedMotion}
         options={[
@@ -88,6 +98,17 @@ export function Settings() {
         ]}
         onChange={set('reducedMotion')}
       />
+      {phase === 'menu' && (
+        <Segmented label="Difficulty" value={settings.difficulty} options={[
+          { value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' },
+          { value: 'hard', label: 'Hard' }, { value: 'insane', label: 'Insane' },
+        ]} onChange={set('difficulty')} />
+      )}
+      {phase === 'menu' && (
+        <Segmented label="Mode" value={settings.mode} options={[
+          { value: 'endless', label: 'Endless' }, { value: 'timeAttack', label: 'Time' }, { value: 'twoWay', label: 'Two-way' },
+        ]} onChange={set('mode')} />
+      )}
       {phase === 'menu' && (
         <Segmented
           label="Weather"
@@ -99,6 +120,21 @@ export function Settings() {
           onChange={set('weather')}
         />
       )}
+      {phase === 'menu' && <UpgradeShop />}
     </div>
   );
+}
+
+function UpgradeShop() {
+  const { wallet, upgrades, purchaseUpgrade } = useGameStore();
+  return <div className="upgrade-shop" aria-label="Upgrades">
+    <span className="setting-label">Coins · {wallet}</span>
+    {(['engine', 'nitro', 'handling'] as const).map((key) => {
+      const level = upgrades[key];
+      const cost = upgradeCost(level);
+      return <button key={key} type="button" disabled={level >= 5 || wallet < cost} onClick={() => purchaseUpgrade(key)}>
+        {key} {level}/5 · {level >= 5 ? 'MAX' : `${cost} coins`}
+      </button>;
+    })}
+  </div>;
 }

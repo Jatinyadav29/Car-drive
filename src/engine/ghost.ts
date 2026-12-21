@@ -1,8 +1,10 @@
 import type { DifficultyPreset } from './difficulty';
 import type { GameMode, Weather } from './types';
 import type { UpgradeLevels } from './capabilities';
+import type { CarId } from '../config';
 
 export interface GhostRecord {
+  car?: CarId;
   seed: number;
   preset: DifficultyPreset;
   mode: GameMode;

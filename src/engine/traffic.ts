@@ -1,13 +1,12 @@
 import {
   DIFFICULTY,
-  COINS,
   LANE_CENTERS,
   OBSTACLES,
-  PLAYER,
   ROAD,
   TRAFFIC,
   type ObstacleKind,
 } from '../config';
+import { laneShiftDistance, playerCapabilities, type CarCapabilities } from './capabilities';
 import type { DifficultyParams } from './difficulty';
 import { lerp, smoothstep, type Rng } from './math';
 import type { Obstacle } from './types';
@@ -42,7 +41,6 @@ function blankObstacle(id: number): Obstacle {
 
 /** True when the obstacle occupies (or is moving into) the lane. */
 export function occupiesLane(o: Obstacle, lane: number): boolean {
-  if (o.kind === 'coin') return false;
   return o.lane === lane || ((o.laneChange === 'blinking' || o.laneChange === 'moving') && o.toLane === lane);
 }
 
@@ -62,14 +60,23 @@ export class Traffic {
   private rowsLeft = 0;
 
   private readonly rng: Rng;
+  /** The player car the gaps are sized for (ADR-008). Set at run start. */
+  private caps: CarCapabilities;
 
-  constructor(rng: Rng) {
+  constructor(rng: Rng, caps: CarCapabilities = playerCapabilities()) {
     this.rng = rng;
+    this.caps = caps;
     this.pool = Array.from({ length: TRAFFIC.maxObstacles }, (_, i) => blankObstacle(i));
     this.reset();
   }
 
-  reset() {
+  get capabilities(): Readonly<CarCapabilities> {
+    return this.caps;
+  }
+
+  /** Clears the road. Pass `caps` to size the next run's gaps for a different car. */
+  reset(caps: CarCapabilities = this.caps) {
+    this.caps = caps;
     for (const o of this.pool) o.active = false;
     this.cursor = -DIFFICULTY.graceDistance;
     this.lastRowZ = 0;
@@ -84,14 +91,7 @@ export class Traffic {
     return n;
   }
 
-  update(
-    dt: number,
-    playerSpeed: number,
-    params: DifficultyParams,
-    spawn: boolean,
-    lateralSpeedScale = 1,
-    playerTopSpeed = PLAYER.nitroSpeed,
-  ) {
+  update(dt: number, playerSpeed: number, params: DifficultyParams, spawn: boolean) {
     for (const o of this.pool) {
       if (!o.active) continue;
       o.z += (playerSpeed - o.speed) * dt;
@@ -102,15 +102,13 @@ export class Traffic {
 
     // Row spacing is measured in the frame of what the section spawns:
     // moving traffic closes in at (player - flow), parked hazards at player speed.
-    // Oncoming cars close at player speed + traffic speed. Use the greater
-    // closing rate for row advancement so the horizon is replenished in time.
     const frameSpeed = this.section === 'traffic' ? (params.twoWay ? -params.flowSpeed : params.flowSpeed) : 0;
     const closing = (playerSpeed - frameSpeed) * dt;
     this.cursor += closing;
     this.lastRowZ += closing;
     // A couple of rows per frame at most; enough even at nitro speed.
     for (let guard = 0; guard < 3 && this.cursor > -ROAD.viewAhead; guard++) {
-      this.spawnRow(params, lateralSpeedScale, playerTopSpeed);
+      this.spawnRow(params);
     }
   }
 
@@ -119,7 +117,7 @@ export class Traffic {
     return null;
   }
 
-  private spawnRow(params: DifficultyParams, lateralSpeedScale: number, playerTopSpeed: number) {
+  private spawnRow(params: DifficultyParams) {
     if (this.rowsLeft <= 0) {
       const toWork = this.section === 'traffic' && params.workZones && this.rng.chance(0.45);
       this.section = toWork ? 'work' : 'traffic';
@@ -128,7 +126,7 @@ export class Traffic {
     }
 
     let z = this.cursor;
-    const minPlayerSpeed = params.flowSpeed * PLAYER.brakeSpeedOverFlow;
+    const minPlayerSpeed = params.flowSpeed * this.caps.minSpeedOverFlow;
 
     // Lanes that parked hazards may not leave free, because moving traffic
     // will drift alongside them before reaching the player.
@@ -153,10 +151,9 @@ export class Traffic {
     const near = freeOptions.filter((l) => Math.abs(l - this.lastFreeLane) <= 1);
     const free = this.rng.pick(near.length > 0 ? near : freeOptions);
 
-    // Moving two lanes between rows needs more room at nitro speed.
+    // Moving the free lane needs room to steer across at the car's top speed.
     const shift = Math.abs(free - this.lastFreeLane);
-    const neededGap = (shift * ROAD.laneWidth * playerTopSpeed * 1.15)
-      / (PLAYER.lateralSpeedHigh * lateralSpeedScale);
+    const neededGap = laneShiftDistance(this.caps, shift, ROAD.laneWidth) * TRAFFIC.laneShiftSafety;
     if (this.lastRowZ - z < neededGap) z = this.lastRowZ - neededGap;
 
     const others = LANES.filter((l) => l !== free);
@@ -166,9 +163,9 @@ export class Traffic {
       if (this.section === 'traffic') this.spawnVehicle(lane, z, params);
       else this.spawnHazard(lane, z);
     }
-    if (this.rng.chance(COINS.spawnChancePerRow)) {
+    if (this.rng.chance(0.45)) {
       const coin = this.allocate();
-      if (coin) this.place(coin, 'coin', free, z, 0);
+      if (coin) this.place(coin, 'coin', free, z - this.rng.range(5, 14), 0);
     }
 
     this.lastFreeLane = free;
@@ -204,7 +201,7 @@ export class Traffic {
     if (!o) return;
     const kinds = params.trucks ? MOVING_KINDS : MOVING_KINDS.filter((k) => k !== 'truck');
     const kind = this.weightedPick(kinds);
-    const oncoming = params.twoWay && this.rng.chance(params.preset === 'insane' ? 0.42 : 0.25);
+    const oncoming = params.twoWay && this.rng.chance(0.34);
     this.place(o, kind, lane, z + this.rng.range(-1.5, 1.5), oncoming ? -params.flowSpeed : params.flowSpeed);
     if (params.laneChangers && kind !== 'truck' && this.rng.chance(params.laneChangeChance)) {
       o.laneChange = 'armed';
@@ -261,7 +258,7 @@ export class Traffic {
 
   private updateLaneChanges(dt: number) {
     let parkedAhead = false;
-    for (const o of this.pool) if (o.active && !o.moving && o.kind !== 'coin' && o.z < 0) parkedAhead = true;
+    for (const o of this.pool) if (o.active && !o.moving && o.z < 0) parkedAhead = true;
 
     for (const o of this.pool) {
       if (!o.active || o.laneChange === 'none') continue;

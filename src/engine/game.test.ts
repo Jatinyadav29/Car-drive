@@ -140,7 +140,7 @@ describe('traffic generation', () => {
         }
         g.player.damage = 0; // survive to see the late game
         g.step(DT, input);
-        const active = g.obstacles.filter((o) => o.active && o.z < -6);
+        const active = g.obstacles.filter((o) => o.active && o.kind !== 'coin' && o.z < -6);
         for (const a of active) {
           const lanes = new Set<number>();
           for (const b of active) {
@@ -263,6 +263,21 @@ describe('player', () => {
     for (let i = 0; i < 120; i++) g.step(DT, { ...idle, nitro: true });
     expect(g.player.speed).toBeGreaterThan(throttle);
     expect(g.player.nitro).toBeLessThan(1);
+  });
+
+  it('emits a shift event for an accepted manual gear change', () => {
+    const g = new Game(1);
+    g.start();
+    g.shiftMode = 'manual';
+    g.drivetrain.gear = 2;
+    g.drivetrain.shiftTimer = 0;
+    g.player.speed = 30;
+    const shifts: { from: number; to: number; direction: -1 | 1 }[] = [];
+    g.on((e) => {
+      if (e.type === 'shift') shifts.push({ from: e.from, to: e.to, direction: e.direction });
+    });
+    expect(g.requestShift(1)).toBe(true);
+    expect(shifts).toEqual([{ from: 2, to: 3, direction: 1 }]);
   });
 
   it('snaps to the swiped lane', () => {

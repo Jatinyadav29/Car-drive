@@ -1,11 +1,20 @@
 import { CONTROLS } from '../config';
 import type { InputState } from './types';
 
-export type InputAction = 'pause' | 'mute' | 'camera' | 'confirm' | 'restart' | 'laneLeft' | 'laneRight';
+export type InputAction =
+  | 'pause'
+  | 'mute'
+  | 'camera'
+  | 'confirm'
+  | 'restart'
+  | 'laneLeft'
+  | 'laneRight'
+  | 'shiftUp'
+  | 'shiftDown';
 export type HoldControl = 'brake' | 'nitro' | 'throttle';
 
 const actionFor = (code: string): InputAction | null => {
-  for (const action of ['pause', 'mute', 'camera', 'confirm', 'restart', 'laneLeft', 'laneRight'] as const) {
+  for (const action of ['pause', 'mute', 'camera', 'confirm', 'restart', 'laneLeft', 'laneRight', 'shiftUp', 'shiftDown'] as const) {
     if ((CONTROLS[action] as readonly string[]).includes(code)) return action;
   }
   return null;
@@ -18,6 +27,10 @@ const GAME_KEYS = new Set<string>([
   ...CONTROLS.brake,
   ...CONTROLS.nitro,
 ]);
+
+/** Elements that take typed text: game keys are ignored while one has focus. */
+const TEXT_ENTRY =
+  'select, textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"])';
 
 /**
  * Merges keyboard, swipe/tap gestures and on-screen hold buttons into one
@@ -41,6 +54,12 @@ export class InputController {
 
   private emit(action: InputAction) {
     for (const l of this.listeners) l(action);
+  }
+
+  /** On-screen buttons that act once per press (the touch gear buttons). */
+  trigger(action: InputAction) {
+    this.usingTouch = true;
+    this.emit(action);
   }
 
   setHold(control: HoldControl, active: boolean) {
@@ -72,6 +91,8 @@ export class InputController {
   attach(surface: HTMLElement) {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      // Typing into a text field (e.g. the dev panel) never drives the car.
+      if (target?.closest(TEXT_ENTRY)) return;
       const inControl = target?.closest('button, input, select, [role="slider"]');
       if (GAME_KEYS.has(e.code) && !inControl) e.preventDefault();
       this.usingTouch = false;

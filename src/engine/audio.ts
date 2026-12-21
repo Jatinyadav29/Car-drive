@@ -117,14 +117,18 @@ export class AudioEngine {
     if (!ctx) return;
     const t = ctx.currentTime;
     const p = g.player;
-    const kmh = p.speed * 3.6;
     const tau = AUDIO.fadeSeconds;
     const playing = g.phase === 'playing' || g.phase === 'menu';
-    const hz = AUDIO.engineBaseHz + kmh * AUDIO.engineHzPerKmh + (p.boosting ? AUDIO.engineNitroHz : 0);
+    const rpmFraction = Math.min(1, g.drivetrain.motor.rpm / g.profile.engine.limiterRpm);
+    const hz = AUDIO.engineBaseHz
+      + g.drivetrain.motor.rpm * AUDIO.engineHzPerRpm
+      + (p.boosting ? AUDIO.engineNitroHz : 0);
     this.engineOsc.frequency.setTargetAtTime(hz, t, tau);
     this.engineSub.frequency.setTargetAtTime(hz / 2, t, tau);
     this.engineFilter.frequency.setTargetAtTime(
-      AUDIO.engineFilterBaseHz + kmh * AUDIO.engineFilterHzPerKmh + (p.boosting ? AUDIO.engineFilterNitroHz : 0),
+      AUDIO.engineFilterBaseHz
+        + rpmFraction * AUDIO.engineFilterRpmHz
+        + (p.boosting ? AUDIO.engineFilterNitroHz : 0),
       t,
       tau,
     );
@@ -136,7 +140,7 @@ export class AudioEngine {
           : AUDIO.engineDriving + (p.boosting ? AUDIO.engineNitroExtra : 0);
     this.engineGain.gain.setTargetAtTime(playing || g.phase === 'over' ? engineLevel : 0, t, tau);
 
-    const speedFrac = Math.min(1, p.speed / g.capabilities.nitroSpeed);
+    const speedFrac = Math.min(1, p.speed / g.capabilities.topSpeed);
     this.windGain.gain.setTargetAtTime(AUDIO.windGainMax * speedFrac * speedFrac, t, 0.1);
     this.windFilter.frequency.setTargetAtTime(500 + speedFrac * 1800, t, 0.1);
 
@@ -154,11 +158,14 @@ export class AudioEngine {
       case 'hit':
         this.thud();
         break;
-      case 'coin':
-        this.blip(880 + Math.min(3, e.amount) * 140, 0.12, 'sine', 0.14);
-        break;
       case 'comboEnd':
         this.blip(330, 0.12, 'sine', 0.08);
+        break;
+      case 'shift':
+        this.shift(e.direction);
+        break;
+      case 'backfire':
+        this.backfire();
         break;
       case 'gameOver':
         this.blip(220, 0.5, 'sawtooth', 0.12, 80);
@@ -206,6 +213,62 @@ export class AudioEngine {
     src.connect(f).connect(g).connect(panner).connect(this.master);
     src.start(t, Math.random());
     src.stop(t + seconds + 0.05);
+  }
+
+  private shift(direction: -1 | 1) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const startHz = direction > 0 ? 150 : 110;
+    const endHz = direction > 0 ? 260 : 72;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(startHz, t);
+    o.frequency.exponentialRampToValueAtTime(endHz, t + 0.07);
+    g.gain.setValueAtTime(AUDIO.shiftGain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.11);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = direction > 0 ? 1100 : 700;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(AUDIO.shiftGain * 0.7, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    src.connect(lp).connect(ng).connect(this.master);
+    src.start(t);
+    src.stop(t + 0.09);
+  }
+
+  private backfire() {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(95, t);
+    o.frequency.exponentialRampToValueAtTime(32, t + 0.12);
+    g.gain.setValueAtTime(AUDIO.backfireGain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.16);
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 700;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(AUDIO.backfireGain * 0.9, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.connect(hp).connect(ng).connect(this.master);
+    src.start(t, Math.random());
+    src.stop(t + 0.11);
   }
 
   private thud() {

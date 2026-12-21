@@ -48,11 +48,11 @@ export function Effects({ enabled, motionBlur }: { enabled: boolean; motionBlur:
     composer.addPass(new RenderPass(scene, camera));
     const effects: Effect[] = [];
     effects.push(new BloomEffect({
-      intensity: EFFECTS.bloomIntensity,
-      luminanceThreshold: EFFECTS.bloomThreshold,
-      luminanceSmoothing: EFFECTS.bloomSmoothing,
-      mipmapBlur: true,
-    }));
+          intensity: EFFECTS.bloomIntensity,
+          luminanceThreshold: EFFECTS.bloomThreshold,
+          luminanceSmoothing: EFFECTS.bloomSmoothing,
+          mipmapBlur: true,
+        }));
     effects.push(new VignetteEffect({ darkness: EFFECTS.vignetteDarkness, offset: 0.3, blendFunction: BlendFunction.NORMAL }));
     composer.addPass(new EffectPass(camera, ...effects));
     const blur = new SpeedBlurEffect();
@@ -61,10 +61,10 @@ export function Effects({ enabled, motionBlur }: { enabled: boolean; motionBlur:
   }, [gl, scene, camera]);
 
   useEffect(() => {
-    // Keep the post-processing resources alive across quality-tier changes.
-    // First use is warmed while the menu scene is loading, avoiding an in-run pipeline build.
     pipeline.composer.render(0);
-    return () => pipeline.composer.dispose();
+    return () => {
+      pipeline.composer.dispose();
+    };
   }, [gl, pipeline]);
 
   useEffect(() => {
@@ -72,18 +72,12 @@ export function Effects({ enabled, motionBlur }: { enabled: boolean; motionBlur:
   }, [pipeline, size]);
 
   useFrame((_, dt) => {
-    if (!enabled) {
-      gl.render(scene, camera);
-      return;
-    }
+    if (!enabled) { gl.render(scene, camera); return; }
     if (pipeline.blur) {
       const p = game.player;
       const reduced = useGameStore.getState().settings.reducedMotion;
-      const frac = clamp(p.speed / game.capabilities.nitroSpeed, 0, 1);
-      const target = !motionBlur || reduced
-        ? 0
-        : clamp((frac - EFFECTS.blurStart) / (1 - EFFECTS.blurStart), 0, 1)
-          * EFFECTS.blurMax * (p.boosting ? EFFECTS.blurNitroBoost : 1);
+      const frac = clamp(p.speed / game.capabilities.topSpeed, 0, 1);
+      const target = !motionBlur || reduced ? 0 : clamp((frac - EFFECTS.blurStart) / (1 - EFFECTS.blurStart), 0, 1) * EFFECTS.blurMax * (p.boosting ? EFFECTS.blurNitroBoost : 1);
       const blur = pipeline.blur.uniforms.get('strength')!;
       blur.value = damp(blur.value as number, target, 4, Math.min(dt, 0.05));
     }

@@ -1,10 +1,10 @@
 {
-  "name": "Bentley Night Run",
-  "short_name": "Night Run",
+  "name": "AFTERSHIFT",
+  "short_name": "AFTERSHIFT",
   "start_url": "/",
   "display": "fullscreen",
   "orientation": "any",
-  "background_color": "#04060b",
-  "theme_color": "#04060b",
+  "background_color": "#0a101a",
+  "theme_color": "#0a101a",
   "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

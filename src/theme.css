@@ -1,0 +1,60 @@
+:root {
+  color-scheme: dark;
+
+  /* Midnight Luxury palette */
+  --background: #0a101a;
+  --panel: rgb(13 21 34 / 72%);
+  --panel-strong: rgb(13 21 34 / 94%);
+  --scrim: rgb(4 8 15 / 68%);
+  --ink: #f4ebdb;
+  --muted: #b9c3d2;
+  --dim: #98a6bb;
+  --line: rgb(201 216 237 / 20%);
+
+  --accent: #e3bf87;
+  --accent-hover: #f3d6a5;
+  --accent-ink: #1d140a;
+  --accent-wash: rgb(227 191 135 / 15%);
+  --focus: #9dcaff;
+  --nitro: #7cc4ff;
+  --danger: #ff7575;
+  --ok: #7fe0a8;
+
+  --display: 'Rajdhani', system-ui, sans-serif;
+  --body: 'Outfit', system-ui, sans-serif;
+  --type-wordmark: clamp(2.3rem, min(10vw, 8vh), 4.4rem);
+  --type-heading: 2.3rem;
+  --type-control: 1.35rem;
+  --type-label: 0.82rem;
+
+  --control: rgb(201 216 237 / 7%);
+  --control-hover: rgb(201 216 237 / 13%);
+  --control-height: 44px;
+  --radius-small: 7px;
+  --radius-control: 12px;
+  --radius: 16px;
+  --radius-panel: 20px;
+  --pad: clamp(12px, 2.4vw, 24px);
+  --shadow-panel: 0 24px 72px rgb(0 0 0 / 46%);
+
+  --motion-fast: 100ms;
+  --motion-control: 150ms;
+  --motion-feedback: 200ms;
+  --motion-screen: 250ms;
+  --motion-panel: 350ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.25, 1);
+}
+
+/* OS preference plus the in-game Motion setting. */
+.app[data-reduced-motion='true'] {
+  --motion-fast: 0ms;
+  --motion-control: 0ms;
+  --motion-feedback: 0ms;
+  --motion-screen: 0ms;
+  --motion-panel: 0ms;
+}
+
+.app[data-reduced-motion='true'] .menu-art,
+.app[data-reduced-motion='true'] .start-card {
+  animation: none;
+}

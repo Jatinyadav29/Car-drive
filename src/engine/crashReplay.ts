@@ -25,8 +25,9 @@ export function simulateCrashFrames(record: GhostRecord, maxFrames = 300): Crash
   if (!bytes?.length) return [];
   const inputLog = InputLog.fromSnapshot(bytes);
   const simulation = new Game(record.seed);
+  if (record.car) simulation.startCar(record.car);
   simulation.setCarSize(record.halfWidth ?? PLAYER.halfWidth, record.halfLength ?? PLAYER.halfLength);
-  simulation.start(record.preset, record.mode, record.weather, capabilitiesFor(record.upgrades));
+  simulation.start(record.preset, record.mode, record.weather, capabilitiesFor(record.upgrades, simulation.profile));
   const start = Math.max(0, inputLog.length - maxFrames);
 
   for (let tick = 0; tick < start; tick++) {

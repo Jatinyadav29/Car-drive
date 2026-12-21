@@ -1,18 +1,23 @@
-import { useFrame, useLoader } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { ASSETS, CAR_VISUAL, ROAD, WORLD } from '../config';
-import { game, type Game } from '../engine/game';
+import { showroomPaint } from './showroomPaint';
+import { disposeCar, loadCar, preloadNext } from './carAssets';
+import { type CarId, getCar, CAR_VISUAL, WORLD } from '../config';
+import { Game, game } from '../engine/game';
 import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
 import { createRadialTexture } from './textures';
+import { decodeInputBytes, type GhostRecord } from '../engine/ghost';
+import { InputLog } from '../engine/inputLog';
+import { capabilitiesFor } from '../engine/capabilities';
+import { PERFORMANCE } from '../config';
 
 interface Wheel {
   bone: THREE.Object3D;
+  contact: THREE.Vector3;
   spin: number;
+  angle?: number;
   front: boolean;
   rest: THREE.Quaternion;
 }
@@ -26,6 +31,7 @@ const findNode = (root: THREE.Object3D, names: readonly string[]) => {
 };
 
 /** Wheel bones spin around their local Y axis in this rig. */
+const AXLE = new THREE.Vector3(1, 0, 0);
 const SPIN_AXIS = new THREE.Vector3(0, 1, 0);
 const steerQuat = new THREE.Quaternion();
 const spinQuat = new THREE.Quaternion();
@@ -35,10 +41,25 @@ interface Layout {
   size: THREE.Vector3;
   wheels: Wheel[];
   steerAxis: THREE.Vector3;
-  wheelRadius: number;
+  spinAxis: THREE.Vector3;
 }
 
-function prepareModel(scene: THREE.Object3D): Layout {
+function prepareModel(scene: THREE.Object3D, id: CarId): Layout {
+  const car = getCar(id);
+  if (car) {
+    // Converted assets have their nose at +Z. The road advances toward -Z.
+    scene.rotation.y = Math.PI;
+    scene.updateMatrixWorld(true);
+    const wheels = car.wheels.map(({ node, front, radius }) => {
+      const bone = scene.getObjectByName(node);
+      if (!bone) throw new Error(`Missing ${node} on ${id}`);
+      return { bone, front, contact: bone.getWorldPosition(new THREE.Vector3()).setY(0.012), rest: bone.quaternion.clone(), spin: 1 / radius };
+    });
+    return {
+      size: new THREE.Vector3(car.size.width, car.size.height, car.size.length),
+      wheels, steerAxis: new THREE.Vector3(0, 1, 0), spinAxis: AXLE,
+    };
+  }
   scene.position.set(0, 0, 0);
   scene.quaternion.identity();
   scene.scale.setScalar(1);
@@ -77,7 +98,7 @@ function prepareModel(scene: THREE.Object3D): Layout {
     if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
     const list = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
       if (!materials.has(m.uuid)) {
-        const c = m.clone() as THREE.MeshStandardMaterial;
+        const c = m as THREE.MeshStandardMaterial;
         if (c.name === 'Glow') {
           c.emissive = new THREE.Color('#fff1cc');
           c.emissiveIntensity = 4;
@@ -100,7 +121,7 @@ function prepareModel(scene: THREE.Object3D): Layout {
   const wheels: Wheel[] = [];
   for (const w of CAR_VISUAL.wheelNames) {
     const bone = findNode(scene, w.names);
-    if (bone) wheels.push({ bone, spin: w.spin, front: w.front, rest: bone.quaternion.clone() });
+    if (bone) wheels.push({ bone, contact: bone.getWorldPosition(new THREE.Vector3()).setY(0.012), spin: w.spin, front: w.front, rest: bone.quaternion.clone() });
   }
   let wheelRadius = 0.38;
   if (wheels.length) {
@@ -114,23 +135,93 @@ function prepareModel(scene: THREE.Object3D): Layout {
     parent.updateWorldMatrix(true, false);
     steerAxis.transformDirection(new THREE.Matrix4().copy(parent.matrixWorld).invert()).normalize();
   }
-  return { size, wheels, steerAxis, wheelRadius };
+  for (const wheel of wheels) wheel.spin /= wheelRadius;
+  return { size, wheels, steerAxis, spinAxis: SPIN_AXIS };
 }
 
-export function Car() {
-  const setLoadProgress = useGameStore((s) => s.setLoadProgress);
-  const gltf = useLoader(
-    GLTFLoader,
-    ASSETS.carModel,
-    (loader) => {
-      loader.setMeshoptDecoder(MeshoptDecoder);
-    },
-    (e) => {
-      const total = e.total || ASSETS.carModelBytes;
-      setLoadProgress(Math.min(0.99, e.loaded / total));
-    },
-  );
-  const layout = useMemo(() => prepareModel(gltf.scene), [gltf]);
+interface Model {
+  scene: THREE.Group;
+  layout: Layout;
+}
+
+export function Car({ id }: { id: CarId }) {
+  const [model, setModel] = useState<Model | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let owned: THREE.Group | undefined;
+    const active = () => !cancelled && useGameStore.getState().selectedCar === id;
+    void loadCar(id, fraction => {
+      if (active()) useGameStore.getState().setLoadProgress(fraction);
+    }).then(scene => {
+      if (!active()) return disposeCar(scene);
+      owned = scene;
+      setModel({ scene, layout: prepareModel(scene, id) });
+    }).catch(error => {
+      if (owned) disposeCar(owned);
+      owned = undefined;
+      if (active()) useGameStore.getState().setLoadError(String(error));
+    });
+    return () => {
+      cancelled = true;
+      if (owned) disposeCar(owned);
+    };
+  }, [id]);
+  return model ? <CarRig model={model} id={id} /> : null;
+}
+
+export function GhostPlayback() {
+  const record = useGameStore((s) => s.ghost);
+  const playback = useRef<{ record: GhostRecord; sim: Game; inputs: InputLog } | null>(null);
+  useEffect(() => {
+    if (!record) { playback.current = null; return; }
+    const bytes = decodeInputBytes(record.inputs);
+    if (!bytes?.length) { playback.current = null; return; }
+    const sim = new Game(record.seed);
+    if (record.car) sim.startCar(record.car);
+    sim.start(record.preset, record.mode, record.weather, capabilitiesFor(record.upgrades, sim.profile));
+    playback.current = { record, sim, inputs: InputLog.fromSnapshot(bytes) };
+  }, [record]);
+  const rig = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const run = playback.current;
+    if (!run || !rig.current) return;
+    while (run.sim.runTick < game.runTick) {
+      const frame = run.inputs.at(run.sim.runTick);
+      if (!frame) break;
+      run.sim.step(PERFORMANCE.simulationStep, frame);
+    }
+    rig.current.position.x = run.sim.player.x;
+    rig.current.visible = game.phase === 'playing';
+  });
+  return <group ref={rig} position={[0, 0.03, 0]}>
+    <mesh>
+      <boxGeometry args={[1.9, 0.55, 4.3]} />
+      <meshBasicMaterial color="#8ce8ff" transparent opacity={0.32} depthWrite={false} />
+    </mesh>
+    <mesh position={[0, 0.42, -0.05]}>
+      <boxGeometry args={[1.45, 0.42, 1.8]} />
+      <meshBasicMaterial color="#a6f0ff" transparent opacity={0.2} depthWrite={false} />
+    </mesh>
+  </group>;
+}
+
+function CarRig({ model, id }: { model: Model; id: CarId }) {
+  const { layout } = model;
+  const garage = useGameStore(s => s.phase === 'garage');
+  const color = useGameStore(s => s.paints[id]);
+  useLayoutEffect(() => {
+    if (garage || color) return showroomPaint(model.scene, id, color, garage);
+  }, [model, garage, id, color]);
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let cancelled = false;
+    void gl.compileAsync(scene, camera).catch(() => undefined).then(() => {
+      if (cancelled || useGameStore.getState().selectedCar !== id) return;
+      useGameStore.getState().setSceneReady();
+      preloadNext(id);
+    });
+    return () => { cancelled = true; };
+  }, [gl, scene, camera, id]);
 
   const rig = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
@@ -139,8 +230,7 @@ export function Car() {
   const brake = useRef<THREE.MeshBasicMaterial>(null);
   const brakeR = useRef<THREE.MeshBasicMaterial>(null);
   const flames = useRef<THREE.Group>(null);
-  const damageMarks = useRef<(THREE.Mesh | null)[]>([]);
-  const pose = useRef({ pitch: 0, roll: 0, yaw: 0, steer: 0, spin: 0 });
+  const pose = useRef({ yaw: 0, steer: 0 });
 
   const halfL = layout.size.z / 2;
   const blobTex = useMemo(() => createRadialTexture('rgba(0,0,0,0.85)', 'rgba(0,0,0,0)'), []);
@@ -170,25 +260,31 @@ export function Car() {
     const pp = pose.current;
     if (!rig.current || !body.current) return;
 
-    const accel = p.boosting ? 1 : p.braking ? -1 : 0;
-    pp.pitch = damp(pp.pitch, clamp(-accel * CAR_VISUAL.maxPitch, -CAR_VISUAL.maxPitch, CAR_VISUAL.maxPitch), 5, dt);
-    pp.roll = damp(pp.roll, clamp(-p.vx * CAR_VISUAL.rollPerLateral, -CAR_VISUAL.maxRoll, CAR_VISUAL.maxRoll), 6, dt);
-    pp.yaw = damp(pp.yaw, -p.vx * CAR_VISUAL.yawPerLateral, 8, dt);
-    pp.steer = damp(pp.steer, -p.steer * CAR_VISUAL.maxWheelSteer, 12, dt);
-    pp.spin = (pp.spin + (p.speed / layout.wheelRadius) * dt) % (Math.PI * 2);
+    if (garage) {
+      rig.current.position.set(0, 0, 0);
+      body.current.rotation.set(0, 0, 0);
+      body.current.visible = true;
+      for (const w of layout.wheels) w.bone.quaternion.copy(w.rest);
+      if (flames.current) flames.current.scale.setScalar(0);
+      return;
+    }
+
+    // Pitch and roll are simulated (2.5); the yaw follows the sideways speed, plus the tail stepping out in a slide.
+    const speedFrac = clamp(p.speed / game.capabilities.topSpeed, 0, 1);
+    pp.yaw = damp(pp.yaw, -p.vx * CAR_VISUAL.yawPerLateral - p.slip * CAR_VISUAL.slipYaw, 8, dt);
+    const wheelMax = CAR_VISUAL.maxWheelSteer * (1 - (1 - CAR_VISUAL.wheelSteerAtTop) * speedFrac);
+    pp.steer = damp(pp.steer, -p.steer * wheelMax, 12, dt);
     const wobble = p.shake * CAR_VISUAL.hitWobble * Math.sin(game.time * 40);
 
     rig.current.position.set(p.x, 0, 0);
-    body.current.rotation.set(pp.pitch, pp.yaw + wobble, pp.roll);
+    body.current.rotation.set(p.body.pitch, pp.yaw + wobble, p.body.roll);
     // Flicker during invulnerability.
     body.current.visible = p.invuln <= 0 || Math.floor(game.time * 14) % 2 === 0;
-    damageMarks.current.forEach((mark, i) => {
-      if (mark) mark.visible = p.damage >= [18, 42, 68][i];
-    });
 
     steerQuat.setFromAxisAngle(layout.steerAxis, pp.steer);
     for (const w of layout.wheels) {
-      spinQuat.setFromAxisAngle(SPIN_AXIS, pp.spin * w.spin);
+      w.angle = ((w.angle ?? 0) + p.speed * dt * w.spin) % (2 * Math.PI);
+      spinQuat.setFromAxisAngle(layout.spinAxis, w.angle);
       if (w.front) w.bone.quaternion.copy(steerQuat).multiply(w.rest).multiply(spinQuat);
       else w.bone.quaternion.copy(w.rest).multiply(spinQuat);
     }
@@ -205,129 +301,72 @@ export function Car() {
     if (rightBeam.current) rightBeam.current.intensity = beam;
   });
 
+  const lamps = getCar(id)?.rearLamp;
+  const lampX = lamps?.[0] ?? CAR_VISUAL.brakeLampX;
+  const lampY = lamps?.[1] ?? layout.size.y * CAR_VISUAL.brakeLampHeight;
   const lightY = layout.size.y * CAR_VISUAL.headlightHeight;
   const frontZ = -halfL + 0.4;
   return (
     <group ref={rig}>
       <group ref={body}>
-        <primitive object={gltf.scene} />
-        {/* Fixed scratch decals appear in stages as the body takes damage. */}
-        {[-1, 0, 1].map((side, i) => (
-          <mesh
-            key={side}
-            ref={(mesh) => { damageMarks.current[i] = mesh; }}
-            position={[side * 0.24, layout.size.y * 0.46, halfL - 0.16]}
-            rotation={[0, 0, side === 0 ? -0.55 : side * 0.55]}
-            visible={false}
-          >
-            <boxGeometry args={[0.035, 0.22, 0.012]} />
-            <meshBasicMaterial color="#391b1c" toneMapped={false} />
-          </mesh>
-        ))}
-        {/* Brake lamps: additive glows over the model's tail lights. */}
-        {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * CAR_VISUAL.brakeLampX, layout.size.y * CAR_VISUAL.brakeLampHeight, halfL + 0.04]}>
-            <planeGeometry args={[CAR_VISUAL.brakeLampSize, CAR_VISUAL.brakeLampSize]} />
-            <meshBasicMaterial
-              ref={side < 0 ? brake : brakeR}
-              map={brakeTex}
-              transparent
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-              toneMapped={false}
-            />
-          </mesh>
-        ))}
-        <group ref={flames} position={[0, 0.3, halfL + 0.05]} scale={0}>
-          {[-0.35, 0.35].map((x) => (
-            <mesh key={x} position={[x, 0, CAR_VISUAL.nitroFlameLength / 2]} rotation-x={Math.PI / 2}>
-              <coneGeometry args={[0.16, CAR_VISUAL.nitroFlameLength, 10, 1, true]} />
+        <primitive object={model.scene} />
+        <group visible={!garage}>
+          {/* Brake lamps: additive glows over the model's tail lights. */}
+          {[-1, 1].map((side) => (
+            <mesh key={side} position={[side * lampX, lampY, halfL + 0.04]}>
+              <planeGeometry args={[CAR_VISUAL.brakeLampSize, CAR_VISUAL.brakeLampSize * (lamps ? 0.5 : 1)]} />
               <meshBasicMaterial
-                map={flameTex}
-                color={new THREE.Color(1.6, 1.4, 2.4)}
+                ref={side < 0 ? brake : brakeR}
+                map={brakeTex}
                 transparent
-                blending={THREE.AdditiveBlending}
                 depthWrite={false}
+                blending={THREE.AdditiveBlending}
                 toneMapped={false}
               />
             </mesh>
           ))}
+          <group ref={flames} position={[0, 0.3, halfL + 0.05]} scale={0}>
+            {[-0.35, 0.35].map((x) => (
+              <mesh key={x} position={[x, 0, CAR_VISUAL.nitroFlameLength / 2]} rotation-x={Math.PI / 2}>
+                <coneGeometry args={[0.16, CAR_VISUAL.nitroFlameLength, 10, 1, true]} />
+                <meshBasicMaterial
+                  map={flameTex}
+                  color={new THREE.Color(1.6, 1.4, 2.4)}
+                  transparent
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                  toneMapped={false}
+                />
+              </mesh>
+            ))}
+          </group>
         </group>
       </group>
+      {garage && layout.wheels.map(w => (
+        <mesh key={w.bone.uuid} position={w.contact} rotation-x={-Math.PI / 2}>
+          <planeGeometry args={[0.85, 1.25]} />
+          <meshBasicMaterial map={blobTex} transparent depthWrite={false} />
+        </mesh>
+      ))}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, 0]} renderOrder={1}>
         <planeGeometry args={[layout.size.x * CAR_VISUAL.blobShadowScale, layout.size.z * 1.25]} />
         <meshBasicMaterial map={blobTex} transparent depthWrite={false} />
       </mesh>
-      <pointLight position={[0, CAR_VISUAL.fillHeight, CAR_VISUAL.fillDistance]} intensity={CAR_VISUAL.fillIntensity} color="#9db4ff" distance={14} decay={2} />
-      {[-1, 1].map((side) => (
-        <spotLight
-          key={side}
-          ref={side < 0 ? leftBeam : rightBeam}
-          position={[side * CAR_VISUAL.headlightX, lightY, frontZ]}
-          color="#fff1d6"
-          angle={CAR_VISUAL.headlightAngle}
-          penumbra={CAR_VISUAL.headlightPenumbra}
-          distance={WORLD.headlightRange}
-          decay={1.4}
-        />
-      ))}
-    </group>
-  );
-}
-
-/** Translucent replay car, advanced by the saved fixed-tick input log. */
-export function GhostCar({ simulation }: { simulation: Game }) {
-  const gltf = useLoader(GLTFLoader, ASSETS.carModel, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
-  const model = useMemo(() => {
-    const clone = cloneSkinned(gltf.scene);
-    const materials = new Set<THREE.Material>();
-    clone.traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const ghostMaterial = (source: THREE.Material) => {
-        const material = source.clone();
-        material.transparent = true;
-        material.opacity = 0.32;
-        material.depthWrite = false;
-        if ('color' in material && material.color instanceof THREE.Color) {
-          material.color.lerp(new THREE.Color('#72dfff'), 0.58);
-        }
-        if (material instanceof THREE.MeshStandardMaterial) {
-          material.emissive.set('#36bfff');
-          material.emissiveIntensity = 0.55;
-        }
-        materials.add(material);
-        return material;
-      };
-      mesh.material = Array.isArray(mesh.material)
-        ? mesh.material.map(ghostMaterial)
-        : ghostMaterial(mesh.material);
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 1;
-    });
-    return { clone, materials };
-  }, [gltf]);
-  const rig = useRef<THREE.Group>(null);
-
-  useLayoutEffect(() => {
-    simulation.setCarSize(game.player.halfWidth, game.player.halfLength);
-    return () => model.materials.forEach((material) => material.dispose());
-  }, [model, simulation]);
-
-  useFrame(() => {
-    const relativeZ = game.stats.distance - simulation.stats.distance;
-    const visible = game.phase === 'playing'
-      && simulation.phase === 'playing'
-      && relativeZ < ROAD.viewAhead
-      && relativeZ > -ROAD.viewBehind;
-    if (!rig.current) return;
-    rig.current.visible = visible;
-    if (visible) rig.current.position.set(simulation.player.x, 0.02, relativeZ);
-  });
-
-  return (
-    <group ref={rig} visible={false}>
-      <primitive object={model.clone} />
+      <group visible={!garage}>
+        <pointLight position={[0, CAR_VISUAL.fillHeight, CAR_VISUAL.fillDistance]} intensity={CAR_VISUAL.fillIntensity} color="#9db4ff" distance={14} decay={2} />
+        {[-1, 1].map((side) => (
+          <spotLight
+            key={side}
+            ref={side < 0 ? leftBeam : rightBeam}
+            position={[side * CAR_VISUAL.headlightX, lightY, frontZ]}
+            color="#fff1d6"
+            angle={CAR_VISUAL.headlightAngle}
+            penumbra={CAR_VISUAL.headlightPenumbra}
+            distance={WORLD.headlightRange}
+            decay={1.4}
+          />
+        ))}
+      </group>
     </group>
   );
 }

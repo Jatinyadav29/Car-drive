@@ -1,6 +1,8 @@
 import type { ObstacleKind } from '../config';
+import type { BodyState } from './handling';
 
-export type Phase = 'menu' | 'playing' | 'paused' | 'over';
+/** The simulation's phase. The app adds `garage` on top (state/phase.ts). */
+export type SimPhase = 'menu' | 'playing' | 'paused' | 'over';
 export type GameMode = 'endless' | 'timeAttack' | 'twoWay';
 export type Weather = 'dry' | 'rain';
 
@@ -47,12 +49,20 @@ export interface PlayerState {
   nitro: number;
   boosting: boolean;
   braking: boolean;
+  lives: number;
   damage: number;
   invuln: number;
   shake: number;
   flash: number;
   halfWidth: number;
   halfLength: number;
+  /** Forward and sideways acceleration last step (m/s²), which the body leans to. */
+  ax: number;
+  ay: number;
+  /** Tyre slip -1..1 (task 2.5): 0 gripping, ±1 sliding, signed by the direction the car is pushed. */
+  slip: number;
+  /** Pitch and roll on the suspension (task 2.5), for the renderer and camera. */
+  body: BodyState;
 }
 
 export interface RunStats {
@@ -61,13 +71,15 @@ export interface RunStats {
   topSpeed: number;
   nearMisses: number;
   bestCombo: number;
-  coins: number;
   duration: number;
+  coins?: number;
 }
 
 export type GameEvent =
   | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; tier: string; side: -1 | 1 }
-  | { type: 'hit'; damage: number; totalDamage: number; impactSpeed: number }
+  | { type: 'hit'; livesLeft: number; damage: number; totalDamage: number; impactSpeed: number }
   | { type: 'coin'; amount: number }
   | { type: 'comboEnd'; combo: number }
+  | { type: 'shift'; from: number; to: number; direction: -1 | 1 }
+  | { type: 'backfire' }
   | { type: 'gameOver' };

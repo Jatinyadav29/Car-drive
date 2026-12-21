@@ -1,38 +1,34 @@
-# Bentley Night Run
+# AFTERSHIFT
 
-An endless night-highway driving game in a 1930 "Blue Train" Bentley, built with React, TypeScript and Three.js (react-three-fiber).
+An endless night-highway driving game with seven cars, starting in a 1930 "Blue Train" Bentley, built with React, TypeScript and Three.js (react-three-fiber).
 
-Weave through traffic and work zones, shave past cars for **near-miss** combos, burn **nitro**, and manage cumulative body damage.
+Weave through traffic and work zones, shave past cars for **near-miss** combos, burn **nitro**, and keep the bodywork in one piece across three hits.
 
 ![Driving at night](docs/after/02-driving.png)
 
-| Nitro | Game over | Mobile |
+| Start screen | Nitro | Near miss |
 |---|---|---|
-| ![Nitro](docs/after/03-nitro.png) | ![Game over](docs/after/08-game-over.png) | ![Mobile](docs/after/10-mobile-playing.png) |
+| ![Start screen](docs/after/01-start-screen.png) | ![Nitro](docs/after/03-nitro.png) | ![Near miss](docs/after/04-near-miss.png) |
+| **Hood camera** | **Game over** | **Mobile** |
+| ![Hood camera](docs/after/06-hood-camera.png) | ![Game over](docs/after/08-game-over.png) | ![Mobile](docs/after/10-mobile-playing.png) |
 
 ## Features
 
 **Gameplay**
-- Four selectable difficulty presets (Easy, Normal, Hard and Insane), each with a smooth ~7 km ramp. Hard and Insane add oncoming traffic, with faster closing gaps on Insane.
-- Three game modes: Endless, a two-minute Time Attack, and Two-Way traffic at every difficulty.
-- Optional Rain weather adds falling streaks, glossy wet-road reflections, and lower steering grip.
-- Collect road coins and spend them on Engine, Nitro and Handling upgrades that feed the player's `CarCapabilities` profile.
-- Crash endings offer a top-down replay of the final five seconds, rebuilt from that run's seed and input log.
-- Endless three-lane highway: traffic gets denser and faster, trucks appear, then work zones (cones and barriers), then cars that signal and change lane.
+- Choose a car from the start-screen dropdown. Open **Garage** to browse with the arrow keys or buttons and drag to rotate the car. Compare driving stats and choose a swatch or a custom paint colour. Your last car and each car’s finish are saved in this browser. Drive becomes available after loading and shader warmup.
+- Endless three-lane highway with a smooth difficulty ramp over ~7 km: traffic gets denser and faster, trucks appear, then work zones (cones and barriers), then cars that signal and change lane.
 - A traffic generator that never builds a wall: each new row is checked against where moving traffic *will be* when you reach it. This is covered by a 16-seed simulation test.
-- **Near miss** (tight pass) and **close pass** (fast overtake in the next lane) build a combo. Named Warmup, Flow, Surge and Afterburn tiers add feedback as the multiplier rises by ×0.25 per pass, up to ×5. The combo ends after 4 s without a pass.
-- Nitro tank refilled by near misses; impact damage scales with closing speed, triggers knockback and brief invulnerability, and appears as scratches on the car.
-- Separate persistent high scores (score, distance, top speed, best combo) for each difficulty in `localStorage`; the previous score migrates to Normal.
-- The engine advances at a fixed 60 Hz and keeps a compact per-tick input log for replay and ghost features.
-- Your best run in each difficulty and mode is replayed as a translucent car; the seed and compact input stream are stored locally.
+- **Near miss** (tight pass) and **close pass** (fast overtake in the next lane) build a combo. Each one raises the multiplier by ×0.25, up to ×5, and the combo ends after 4 s without a pass.
+- Nitro tank refilled by near misses; three lives with knockback and brief invulnerability.
+- Persistent high score (score, distance, top speed, best combo) in `localStorage`.
 - Pause and resume. The game also pauses automatically when the tab is hidden.
 
 **Feel**
 - True night scene: headlight spotlights, streetlight light pools, moonlit sky with stars and a lit city skyline.
-- Speed sensation: speed-driven FOV, a radial speed-blur pass, light streaks and a stronger kick on nitro. Camera shake and roll respond to steering. "Reduced motion" turns these off.
+- Speed sensation: speed-driven FOV, a radial speed-blur pass, light streaks and a stronger kick on nitro. Camera shake and roll respond to steering. "Reduced motion" turns off shake, the FOV kick and the blur (streaks and the hit flash aren't covered yet: see [KNOWN_ISSUES](docs/KNOWN_ISSUES.md)).
 - Chase and hood cameras.
 - Synthesized audio (Web Audio, no files): engine pitch follows speed, plus wind, an ambient pad, near-miss whooshes, impacts and UI blips. Mute toggle.
-- Start, pause and game-over screens; HUD with speedometer arc, combo tiers, damage meter, nitro gauge and impact callouts.
+- Start, pause and game-over screens; HUD with speedometer arc, combo bar, lives, nitro gauge and near-miss popups.
 
 **Controls**
 
@@ -42,6 +38,7 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 | Throttle | ↑ / W | (always cruising) |
 | Brake | ↓ / S | Hold **Brake** |
 | Nitro | Space / Shift | Hold **Nitro** |
+| Shift down / up (manual gearbox) | Z / X | **−** / **+** buttons |
 | Pause | Esc / P | ⏸ button |
 | Mute | M | 🔊 button |
 | Camera | C | Settings |
@@ -78,7 +75,7 @@ Measured on the same machine with the same scripts: Lighthouse 12, plus a headle
 | Game-over top speed | always "0 km/h" (bug) | real value |
 | Model author credited | ✗ | ✓ |
 
-The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through 28 checks: keyboard and touch controls, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
+The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the production build through gameplay and rendering checks covering credits, keyboard and touch controls, the manual gearbox, the garage and menu flow, the dev tools panel, nitro, near misses, pause and auto-pause, mute, resize, game over, restart, high-score persistence, layout overlap on phones (portrait and landscape), per-tier FPS and draw calls, heap growth and console errors. Screenshots land in `docs/after/`.
 
 ## Stack
 
@@ -89,61 +86,45 @@ The automated check in [`scripts/verify.mjs`](scripts/verify.mjs) drives the pro
 - **Vitest** for engine tests, **oxlint** for linting, **playwright-core** for end-to-end verification
 - **@gltf-transform/cli** for model compression
 
+## Documentation
+
+| Doc | What's in it |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | Folder structure, game loop, state machine, car controller, spawning, collision, HUD, audio, module diagram |
+| [Stack](docs/STACK.md) | Libraries and versions, scripts, build output, Vercel deploy, env |
+| [Gameplay](docs/GAMEPLAY.md) | Controls, modes, difficulty ramp, scoring, combo, lives |
+| [Config](docs/CONFIG.md) | Every tunable, what it does and its safe range |
+| [Decisions](docs/DECISIONS.md) | ADRs: engine split, physics model, state, assets, timestep |
+| [Known issues](docs/KNOWN_ISSUES.md) | Open bugs and performance problems, by severity |
+| [TODO](docs/TODO.md) | Roadmap M1–M7 as checkboxes |
+| [Changelog](docs/CHANGELOG.md) | What changed in each milestone and why |
+| [Reverse-engineering report](REVERSE_ENGINEERING.md) | Analysis of the original live build (the "before") |
+
 ## Architecture
 
-The game engine is plain TypeScript with no React or three.js. It owns all game state and advances it in fixed steps. The scene and UI only read from it, and input only writes intents to it.
-
-```mermaid
-flowchart LR
-  subgraph Engine["src/engine (framework-free)"]
-    Input[input.ts<br/>keys · swipe · tap · hold] --> Game
-    Game[game.ts<br/>player · scoring · combo · damage]
-    Traffic[traffic.ts<br/>pooled spawner, no-wall guarantee] --> Game
-    Difficulty[difficulty.ts<br/>distance → params] --> Traffic
-    Game -- events --> Audio[audio.ts<br/>Web Audio synth]
-    Game --> Storage[storage.ts]
-  end
-  Config[config.ts<br/>every tunable] -.-> Engine
-  Config -.-> Scene
-  Game -- events --> Store[state/store.ts<br/>zustand: phase · settings · best]
-  subgraph Scene["src/scene (react-three-fiber, lazy chunk)"]
-    Loop[GameLoop<br/>fixed 60 Hz ticks + input log] --> Game
-    Game -. read each frame .-> Car & TrafficView[Traffic] & Road & Lights[Streetlights] & Camera[CameraRig] & FX[Effects]
-  end
-  subgraph UI["src/ui (React DOM)"]
-    HUD[Hud<br/>rAF DOM writes] 
-    Screens[Start · Pause · Game over]
-    Touch[TouchControls]
-  end
-  Store --> UI
-  Game -. read each frame .-> HUD
-  Touch --> Input
-```
-
-```
-src/
-  config.ts        all tunables: speeds, difficulty, scoring, camera, lighting, quality tiers, audio
-  engine/          game logic, traffic spawner, input, audio, storage (+ tests)
-  state/store.ts   UI state, settings, high score
-  scene/           3D: car, traffic, road, lights, sky, camera, post-processing
-  ui/              HUD, screens, settings, touch controls
-scripts/verify.mjs end-to-end feature + performance check
-docs/before, docs/after   screenshots and measurements
-```
+The engine (`src/engine/`) is plain TypeScript with no React or three.js. It owns all game state and advances it once per frame. The scene (react-three-fiber, a lazy chunk) and the HUD read from it, and input writes intents to it. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the folder map, the state machine and the module diagram.
 
 ## Running it
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173  (add ?debug to expose window.__game)
+npm run dev          # http://localhost:5173 with the dev tools panel + FPS meter (?gui=0 hides them;
+                     # ?gui shows them on a build; ?debug exposes window.__game and window.__store)
 npm test             # engine tests
 npm run lint
 npm run build        # typecheck + production build to dist/
 npm run preview      # serve dist/ on :4173
 
 # end-to-end verification (needs a Chromium-based browser)
-CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" npm run verify
+npm run verify       # builds, serves dist/ itself, finds Chrome/Chromium/Brave/Edge
+                     # (or set CHROME_PATH); exits 1 on any failed check
 ```
+
+### When macOS blocks browser startup
+
+If Chromium reports a MachPortRendezvous permission denial in a restricted shell, open a regular Terminal in this project and run `npm run verify:browser`. Leave it running while you run `npm run verify` from the project in the other shell. Both shells must share the same project files and localhost network.
+
+The helper starts a separate headless browser on 127.0.0.1 with a temporary profile. Keep the endpoint in `node_modules/.bentle-playwright` private. Stop the helper with Ctrl+C. If it crashed, remove that file after confirming the helper has stopped. Without the file, verification launches its own browser as usual.
 
 ### Deploying
 
@@ -157,7 +138,7 @@ npx gltf-transform optimize source.glb public/models/blue-train-v3.glb \
   --join false --flatten false --instance false --simplify false --palette false
 ```
 
-Then bump `ASSETS.carModel` and `ASSETS.carModelBytes` in `src/config.ts`.
+Then bump `ASSETS.carModel` and `ASSETS.carModelBytes` in `src/config/render.ts`.
 
 ## Credits
 

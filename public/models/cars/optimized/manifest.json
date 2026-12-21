@@ -1,0 +1,368 @@
+{
+  "2021_bmw_m4_competition": {
+    "name": "2021_bmw_m4_competition",
+    "credit": {
+      "author": "Ricy (https://sketchfab.com/ngon_3d)",
+      "license": "CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)",
+      "source": "https://sketchfab.com/3d-models/2021-bmw-m4-competition-d3f07b471d9f4a2c9a2acf79d88a3645",
+      "title": "2021 BMW M4 Competition"
+    },
+    "file": "/models/cars/optimized/2021_bmw_m4_competition.glb",
+    "bytes": 2578476,
+    "sourceTris": 117180,
+    "tris": 94204,
+    "textureSize": 2048,
+    "size": [
+      2.093,
+      1.338,
+      4.794
+    ],
+    "wheels": [
+      {
+        "name": "wheel_FL",
+        "position": [
+          0.809,
+          0.344,
+          1.529
+        ],
+        "radius": 0.344,
+        "sourceSteerDeg": 19.9
+      },
+      {
+        "name": "wheel_FR",
+        "position": [
+          -0.81,
+          0.344,
+          1.556
+        ],
+        "radius": 0.344,
+        "sourceSteerDeg": 19.9
+      },
+      {
+        "name": "wheel_RL",
+        "position": [
+          0.81,
+          0.344,
+          -1.314
+        ],
+        "radius": 0.344,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RR",
+        "position": [
+          -0.789,
+          0.344,
+          -1.312
+        ],
+        "radius": 0.344,
+        "sourceSteerDeg": 0
+      }
+    ]
+  },
+  "audi_rs7_keyvany_free": {
+    "name": "audi_rs7_keyvany_free",
+    "credit": {
+      "author": "Ermakov (https://sketchfab.com/Ermakovv)",
+      "license": "CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)",
+      "source": "https://sketchfab.com/3d-models/audi-rs7-keyvany-free-69ae23d5cc5048518fb058ff9a4ea543",
+      "title": "Audi Rs7 Keyvany (Free)"
+    },
+    "file": "/models/cars/optimized/audi_rs7_keyvany_free.glb",
+    "bytes": 426124,
+    "sourceTris": 2472371,
+    "tris": 89137,
+    "textureSize": 2048,
+    "size": [
+      2.095,
+      1.328,
+      5.009
+    ],
+    "wheels": [
+      {
+        "name": "wheel_FL",
+        "position": [
+          0.725,
+          0.382,
+          1.547
+        ],
+        "radius": 0.361,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_FR",
+        "position": [
+          -0.799,
+          0.377,
+          1.497
+        ],
+        "radius": 0.36,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RL",
+        "position": [
+          0.837,
+          0.382,
+          -1.307
+        ],
+        "radius": 0.381,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RR",
+        "position": [
+          -0.796,
+          0.378,
+          -1.358
+        ],
+        "radius": 0.378,
+        "sourceSteerDeg": 0
+      }
+    ]
+  },
+  "free_1975_porsche_911_930_turbo": {
+    "name": "free_1975_porsche_911_930_turbo",
+    "credit": {
+      "author": "Lionsharp Studios (https://sketchfab.com/lionsharp)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e",
+      "title": "FREE 1975 Porsche 911 (930) Turbo"
+    },
+    "file": "/models/cars/optimized/free_1975_porsche_911_930_turbo.glb",
+    "bytes": 4904560,
+    "sourceTris": 241260,
+    "tris": 97996,
+    "textureSize": 2048,
+    "size": [
+      1.894,
+      1.552,
+      4.29
+    ],
+    "wheels": [
+      {
+        "name": "wheel_FL",
+        "position": [
+          0.757,
+          0.314,
+          1.238
+        ],
+        "radius": 0.314,
+        "sourceSteerDeg": 18.5
+      },
+      {
+        "name": "wheel_FR",
+        "position": [
+          -0.757,
+          0.314,
+          1.218
+        ],
+        "radius": 0.314,
+        "sourceSteerDeg": 18.5
+      },
+      {
+        "name": "wheel_RL",
+        "position": [
+          0.776,
+          0.314,
+          -1.044
+        ],
+        "radius": 0.314,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RR",
+        "position": [
+          -0.776,
+          0.314,
+          -1.044
+        ],
+        "radius": 0.314,
+        "sourceSteerDeg": 0
+      }
+    ]
+  },
+  "free_porsche_911_carrera_4s": {
+    "name": "free_porsche_911_carrera_4s",
+    "credit": {
+      "author": "Karol Miklas (https://sketchfab.com/karolmiklas)",
+      "license": "CC-BY-SA-4.0 (http://creativecommons.org/licenses/by-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/free-porsche-911-carrera-4s-d01b254483794de3819786d93e0e1ebf",
+      "title": "(FREE) Porsche 911 Carrera 4S"
+    },
+    "file": "/models/cars/optimized/free_porsche_911_carrera_4s.glb",
+    "bytes": 720016,
+    "sourceTris": 652660,
+    "tris": 97515,
+    "textureSize": 2048,
+    "size": [
+      2.043,
+      1.201,
+      4.519
+    ],
+    "wheels": [
+      {
+        "name": "wheel_FL",
+        "position": [
+          0.764,
+          0.339,
+          1.273
+        ],
+        "radius": 0.339,
+        "sourceSteerDeg": 20
+      },
+      {
+        "name": "wheel_FR",
+        "position": [
+          -0.772,
+          0.339,
+          1.197
+        ],
+        "radius": 0.339,
+        "sourceSteerDeg": 20
+      },
+      {
+        "name": "wheel_RL",
+        "position": [
+          0.774,
+          0.339,
+          -1.282
+        ],
+        "radius": 0.339,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RR",
+        "position": [
+          -0.774,
+          0.339,
+          -1.282
+        ],
+        "radius": 0.339,
+        "sourceSteerDeg": 0
+      }
+    ]
+  },
+  "lamborghini_revuelto": {
+    "name": "lamborghini_revuelto",
+    "credit": {
+      "author": "Outlaw Games™ (https://sketchfab.com/Outlaw_Games)",
+      "license": "CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)",
+      "source": "https://sketchfab.com/3d-models/lamborghini-revuelto-4258ff5b559c45f2a470344f0e04c8cd",
+      "title": "Lamborghini Revuelto"
+    },
+    "file": "/models/cars/optimized/lamborghini_revuelto.glb",
+    "bytes": 2194104,
+    "sourceTris": 505834,
+    "tris": 88875,
+    "textureSize": 2048,
+    "size": [
+      2.264,
+      1.103,
+      4.945
+    ],
+    "wheels": [
+      {
+        "name": "wheel_FL",
+        "position": [
+          0.856,
+          0.333,
+          1.287
+        ],
+        "radius": 0.318,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_FR",
+        "position": [
+          -0.863,
+          0.333,
+          1.287
+        ],
+        "radius": 0.318,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RL",
+        "position": [
+          0.84,
+          0.346,
+          -1.494
+        ],
+        "radius": 0.346,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RR",
+        "position": [
+          -0.847,
+          0.346,
+          -1.494
+        ],
+        "radius": 0.346,
+        "sourceSteerDeg": 0
+      }
+    ]
+  },
+  "mercedes-amg_gt3_red_bull_racing": {
+    "name": "mercedes-amg_gt3_red_bull_racing",
+    "credit": {
+      "author": "VTX (https://sketchfab.com/VTX_car)",
+      "license": "CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)",
+      "source": "https://sketchfab.com/3d-models/mercedes-amg-gt3-red-bull-racing-035f061cb6624effbc483d5f9b5ecaba",
+      "title": "Mercedes-AMG GT3 Red Bull Racing"
+    },
+    "file": "/models/cars/optimized/mercedes-amg_gt3_red_bull_racing.glb",
+    "bytes": 4925820,
+    "sourceTris": 496613,
+    "tris": 92806,
+    "textureSize": 2048,
+    "size": [
+      2.093,
+      1.197,
+      4.745
+    ],
+    "wheels": [
+      {
+        "name": "wheel_FL",
+        "position": [
+          0.878,
+          0.347,
+          1.38
+        ],
+        "radius": 0.347,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_FR",
+        "position": [
+          -0.878,
+          0.347,
+          1.38
+        ],
+        "radius": 0.347,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RL",
+        "position": [
+          0.884,
+          0.364,
+          -1.307
+        ],
+        "radius": 0.363,
+        "sourceSteerDeg": 0
+      },
+      {
+        "name": "wheel_RR",
+        "position": [
+          -0.884,
+          0.364,
+          -1.307
+        ],
+        "radius": 0.363,
+        "sourceSteerDeg": 0
+      }
+    ]
+  }
+}
