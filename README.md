@@ -2,7 +2,7 @@
 
 An endless night-highway driving game in a 1930 "Blue Train" Bentley, built with React, TypeScript and Three.js (react-three-fiber).
 
-Weave through traffic and work zones, shave past cars for **near-miss** combos, burn **nitro**, and keep the bodywork in one piece across three hits.
+Weave through traffic and work zones, shave past cars for **near-miss** combos, burn **nitro**, and manage cumulative body damage.
 
 ![Driving at night](docs/after/02-driving.png)
 
@@ -13,11 +13,18 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 ## Features
 
 **Gameplay**
-- Endless three-lane highway with a smooth difficulty ramp over ~7 km: traffic gets denser and faster, trucks appear, then work zones (cones and barriers), then cars that signal and change lane.
+- Four selectable difficulty presets (Easy, Normal, Hard and Insane), each with a smooth ~7 km ramp. Hard and Insane add oncoming traffic, with faster closing gaps on Insane.
+- Three game modes: Endless, a two-minute Time Attack, and Two-Way traffic at every difficulty.
+- Optional Rain weather adds falling streaks, glossy wet-road reflections, and lower steering grip.
+- Collect road coins and spend them on Engine, Nitro and Handling upgrades that feed the player's `CarCapabilities` profile.
+- Crash endings offer a top-down replay of the final five seconds, rebuilt from that run's seed and input log.
+- Endless three-lane highway: traffic gets denser and faster, trucks appear, then work zones (cones and barriers), then cars that signal and change lane.
 - A traffic generator that never builds a wall: each new row is checked against where moving traffic *will be* when you reach it. This is covered by a 16-seed simulation test.
-- **Near miss** (tight pass) and **close pass** (fast overtake in the next lane) build a combo. Each one raises the multiplier by ×0.25, up to ×5, and the combo ends after 4 s without a pass.
-- Nitro tank refilled by near misses; three lives with knockback and brief invulnerability.
-- Persistent high score (score, distance, top speed, best combo) in `localStorage`.
+- **Near miss** (tight pass) and **close pass** (fast overtake in the next lane) build a combo. Named Warmup, Flow, Surge and Afterburn tiers add feedback as the multiplier rises by ×0.25 per pass, up to ×5. The combo ends after 4 s without a pass.
+- Nitro tank refilled by near misses; impact damage scales with closing speed, triggers knockback and brief invulnerability, and appears as scratches on the car.
+- Separate persistent high scores (score, distance, top speed, best combo) for each difficulty in `localStorage`; the previous score migrates to Normal.
+- The engine advances at a fixed 60 Hz and keeps a compact per-tick input log for replay and ghost features.
+- Your best run in each difficulty and mode is replayed as a translucent car; the seed and compact input stream are stored locally.
 - Pause and resume. The game also pauses automatically when the tab is hidden.
 
 **Feel**
@@ -25,7 +32,7 @@ Weave through traffic and work zones, shave past cars for **near-miss** combos, 
 - Speed sensation: speed-driven FOV, a radial speed-blur pass, light streaks and a stronger kick on nitro. Camera shake and roll respond to steering. "Reduced motion" turns these off.
 - Chase and hood cameras.
 - Synthesized audio (Web Audio, no files): engine pitch follows speed, plus wind, an ambient pad, near-miss whooshes, impacts and UI blips. Mute toggle.
-- Start, pause and game-over screens; HUD with speedometer arc, combo bar, lives, nitro gauge and near-miss popups.
+- Start, pause and game-over screens; HUD with speedometer arc, combo tiers, damage meter, nitro gauge and impact callouts.
 
 **Controls**
 
@@ -90,7 +97,7 @@ The game engine is plain TypeScript with no React or three.js. It owns all game 
 flowchart LR
   subgraph Engine["src/engine (framework-free)"]
     Input[input.ts<br/>keys · swipe · tap · hold] --> Game
-    Game[game.ts<br/>player · scoring · combo · lives]
+    Game[game.ts<br/>player · scoring · combo · damage]
     Traffic[traffic.ts<br/>pooled spawner, no-wall guarantee] --> Game
     Difficulty[difficulty.ts<br/>distance → params] --> Traffic
     Game -- events --> Audio[audio.ts<br/>Web Audio synth]
@@ -100,7 +107,7 @@ flowchart LR
   Config -.-> Scene
   Game -- events --> Store[state/store.ts<br/>zustand: phase · settings · best]
   subgraph Scene["src/scene (react-three-fiber, lazy chunk)"]
-    Loop[GameLoop<br/>game.step each frame] --> Game
+    Loop[GameLoop<br/>fixed 60 Hz ticks + input log] --> Game
     Game -. read each frame .-> Car & TrafficView[Traffic] & Road & Lights[Streetlights] & Camera[CameraRig] & FX[Effects]
   end
   subgraph UI["src/ui (React DOM)"]

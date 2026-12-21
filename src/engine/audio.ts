@@ -1,4 +1,4 @@
-import { AUDIO, PLAYER } from '../config';
+import { AUDIO } from '../config';
 import type { Game } from './game';
 import type { GameEvent } from './types';
 
@@ -136,7 +136,7 @@ export class AudioEngine {
           : AUDIO.engineDriving + (p.boosting ? AUDIO.engineNitroExtra : 0);
     this.engineGain.gain.setTargetAtTime(playing || g.phase === 'over' ? engineLevel : 0, t, tau);
 
-    const speedFrac = Math.min(1, p.speed / PLAYER.nitroSpeed);
+    const speedFrac = Math.min(1, p.speed / g.capabilities.nitroSpeed);
     this.windGain.gain.setTargetAtTime(AUDIO.windGainMax * speedFrac * speedFrac, t, 0.1);
     this.windFilter.frequency.setTargetAtTime(500 + speedFrac * 1800, t, 0.1);
 
@@ -153,6 +153,9 @@ export class AudioEngine {
         break;
       case 'hit':
         this.thud();
+        break;
+      case 'coin':
+        this.blip(880 + Math.min(3, e.amount) * 140, 0.12, 'sine', 0.14);
         break;
       case 'comboEnd':
         this.blip(330, 0.12, 'sine', 0.08);

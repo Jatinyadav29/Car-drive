@@ -1,26 +1,67 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CAMERA, PERFORMANCE, QUALITY, WORLD } from '../config';
 import { audio } from '../engine/audio';
-import { game } from '../engine/game';
+import { Game, game } from '../engine/game';
+import { InputLog } from '../engine/inputLog';
+import { decodeInputBytes, type GhostRecord } from '../engine/ghost';
+import { capabilitiesFor } from '../engine/capabilities';
 import { input } from '../engine/input';
 import { selectTier, useGameStore } from '../state/store';
 import { CameraRig } from './CameraRig';
-import { Car } from './Car';
+import { Car, GhostCar } from './Car';
 import { Effects } from './Effects';
 import { Road } from './Road';
+import { Rain } from './Rain';
 import { Sky } from './Sky';
 import { SpeedStreaks } from './SpeedStreaks';
 import { Streetlights } from './Streetlights';
 import { Traffic } from './Traffic';
 import { Trees } from './Trees';
 
+const GL_OPTIONS = { antialias: false, powerPreference: 'high-performance', stencil: false } as const;
+
 /** Advances the simulation before anything else renders this frame. */
-function GameLoop() {
+function GameLoop({ onGhostReady }: { onGhostReady: (ghost: Game | null) => void }) {
+  const ghostRecord = useGameStore((s) => s.ghost);
+  const playback = useRef<{ record: GhostRecord; simulation: Game; inputs: InputLog } | null>(null);
+  useEffect(() => {
+    if (!ghostRecord) {
+      playback.current = null;
+      onGhostReady(null);
+      return;
+    }
+    const bytes = decodeInputBytes(ghostRecord.inputs);
+    if (!bytes || bytes.length === 0) {
+      playback.current = null;
+      onGhostReady(null);
+      return;
+    }
+    const simulation = new Game(ghostRecord.seed);
+    simulation.start(ghostRecord.preset, ghostRecord.mode, ghostRecord.weather, capabilitiesFor(ghostRecord.upgrades));
+    playback.current = { record: ghostRecord, simulation, inputs: InputLog.fromSnapshot(bytes) };
+    onGhostReady(simulation);
+  }, [ghostRecord, onGhostReady]);
+
   useFrame((_, dt) => {
     game.step(dt, input.sample());
+    const run = playback.current;
+    if (run) {
+      const simulation = run.simulation;
+      if (simulation.runTick > game.runTick) {
+        simulation.start(run.record.preset, run.record.mode, run.record.weather, capabilitiesFor(run.record.upgrades));
+      }
+      while (simulation.phase === 'playing' && simulation.runTick < game.runTick) {
+        const replayInput = run.inputs.at(simulation.runTick);
+        if (!replayInput) {
+          simulation.toMenu();
+          break;
+        }
+        simulation.step(PERFORMANCE.simulationStep, replayInput);
+      }
+    }
     audio.update(game);
   }, -1);
   return null;
@@ -107,10 +148,12 @@ class ModelErrorBoundary extends Component<{ children: ReactNode }, { failed: bo
 }
 
 export default function GameCanvas() {
+  const [ghostSimulation, setGhostSimulation] = useState<Game | null>(null);
   const tier = useGameStore(selectTier);
   const paused = useGameStore((s) => s.phase === 'paused');
+  const raining = useGameStore((s) => s.settings.weather === 'rain');
+  const reducedMotion = useGameStore((s) => s.settings.reducedMotion);
   const profile = QUALITY[tier];
-  const usePost = profile.bloom || profile.motionBlur;
 
   useEffect(() => () => audio.dispose(), []);
 
@@ -119,7 +162,7 @@ export default function GameCanvas() {
       className="game-canvas"
       dpr={profile.dpr}
       frameloop={paused ? 'demand' : 'always'}
-      gl={{ antialias: !usePost && profile.antialias, powerPreference: 'high-performance', stencil: false }}
+      gl={GL_OPTIONS}
       camera={{ fov: CAMERA.fovBase, near: 0.1, far: 600, position: [0, CAMERA.chase.height, CAMERA.chase.distance] }}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -130,11 +173,12 @@ export default function GameCanvas() {
       aria-label="Night highway: the Blue Train Bentley driving through traffic"
       role="img"
     >
-      <GameLoop />
+      <GameLoop onGhostReady={setGhostSimulation} />
       <CameraRig />
       <Lighting />
       <Sky />
       <Road />
+      {raining && !reducedMotion && <Rain />}
       <Streetlights />
       <Trees fraction={profile.treeFraction} />
       <Traffic />
@@ -142,10 +186,11 @@ export default function GameCanvas() {
       <ModelErrorBoundary>
         <Suspense fallback={null}>
           <Car />
+          {ghostSimulation && <GhostCar simulation={ghostSimulation} />}
           <Warmup />
         </Suspense>
       </ModelErrorBoundary>
-      {usePost && <Effects bloom={profile.bloom} motionBlur={profile.motionBlur} multisampling={profile.antialias ? 4 : 0} />}
+      <Effects enabled={profile.bloom || profile.motionBlur} motionBlur={profile.motionBlur} />
       <PerfMonitor />
     </Canvas>
   );

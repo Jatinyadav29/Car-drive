@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import * as THREE from 'three';
-import { CAMERA, MENU_CAMERA, PLAYER } from '../config';
+import { CAMERA, MENU_CAMERA } from '../config';
 import { game } from '../engine/game';
 import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
@@ -26,7 +26,7 @@ export function CameraRig() {
     const p = game.player;
     const aspect = size.width / Math.max(size.height, 1);
     const portrait = clamp((1.3 - aspect) / 0.8, 0, 1);
-    const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+    const speedFrac = clamp(p.speed / game.capabilities.nitroSpeed, 0, 1);
 
     let follow: number;
     if (phase === 'menu') {

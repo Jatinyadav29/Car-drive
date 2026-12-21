@@ -21,6 +21,7 @@ export function createRng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   return {
+    reset: (seed: number) => { s = seed >>> 0; },
     next,
     range: (lo: number, hi: number) => lo + (hi - lo) * next(),
     int: (lo: number, hiInclusive: number) => lo + Math.floor(next() * (hiInclusive - lo + 1)),

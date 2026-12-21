@@ -1,5 +1,6 @@
 import {
   DIFFICULTY,
+  COINS,
   LANE_CENTERS,
   OBSTACLES,
   PLAYER,
@@ -41,6 +42,7 @@ function blankObstacle(id: number): Obstacle {
 
 /** True when the obstacle occupies (or is moving into) the lane. */
 export function occupiesLane(o: Obstacle, lane: number): boolean {
+  if (o.kind === 'coin') return false;
   return o.lane === lane || ((o.laneChange === 'blinking' || o.laneChange === 'moving') && o.toLane === lane);
 }
 
@@ -82,7 +84,14 @@ export class Traffic {
     return n;
   }
 
-  update(dt: number, playerSpeed: number, params: DifficultyParams, spawn: boolean) {
+  update(
+    dt: number,
+    playerSpeed: number,
+    params: DifficultyParams,
+    spawn: boolean,
+    lateralSpeedScale = 1,
+    playerTopSpeed = PLAYER.nitroSpeed,
+  ) {
     for (const o of this.pool) {
       if (!o.active) continue;
       o.z += (playerSpeed - o.speed) * dt;
@@ -93,13 +102,15 @@ export class Traffic {
 
     // Row spacing is measured in the frame of what the section spawns:
     // moving traffic closes in at (player - flow), parked hazards at player speed.
-    const frameSpeed = this.section === 'traffic' ? params.flowSpeed : 0;
+    // Oncoming cars close at player speed + traffic speed. Use the greater
+    // closing rate for row advancement so the horizon is replenished in time.
+    const frameSpeed = this.section === 'traffic' ? (params.twoWay ? -params.flowSpeed : params.flowSpeed) : 0;
     const closing = (playerSpeed - frameSpeed) * dt;
     this.cursor += closing;
     this.lastRowZ += closing;
     // A couple of rows per frame at most; enough even at nitro speed.
     for (let guard = 0; guard < 3 && this.cursor > -ROAD.viewAhead; guard++) {
-      this.spawnRow(params);
+      this.spawnRow(params, lateralSpeedScale, playerTopSpeed);
     }
   }
 
@@ -108,7 +119,7 @@ export class Traffic {
     return null;
   }
 
-  private spawnRow(params: DifficultyParams) {
+  private spawnRow(params: DifficultyParams, lateralSpeedScale: number, playerTopSpeed: number) {
     if (this.rowsLeft <= 0) {
       const toWork = this.section === 'traffic' && params.workZones && this.rng.chance(0.45);
       this.section = toWork ? 'work' : 'traffic';
@@ -144,7 +155,8 @@ export class Traffic {
 
     // Moving two lanes between rows needs more room at nitro speed.
     const shift = Math.abs(free - this.lastFreeLane);
-    const neededGap = (shift * ROAD.laneWidth * PLAYER.nitroSpeed * 1.15) / PLAYER.lateralSpeedHigh;
+    const neededGap = (shift * ROAD.laneWidth * playerTopSpeed * 1.15)
+      / (PLAYER.lateralSpeedHigh * lateralSpeedScale);
     if (this.lastRowZ - z < neededGap) z = this.lastRowZ - neededGap;
 
     const others = LANES.filter((l) => l !== free);
@@ -153,6 +165,10 @@ export class Traffic {
     for (const lane of blocked) {
       if (this.section === 'traffic') this.spawnVehicle(lane, z, params);
       else this.spawnHazard(lane, z);
+    }
+    if (this.rng.chance(COINS.spawnChancePerRow)) {
+      const coin = this.allocate();
+      if (coin) this.place(coin, 'coin', free, z, 0);
     }
 
     this.lastFreeLane = free;
@@ -188,7 +204,8 @@ export class Traffic {
     if (!o) return;
     const kinds = params.trucks ? MOVING_KINDS : MOVING_KINDS.filter((k) => k !== 'truck');
     const kind = this.weightedPick(kinds);
-    this.place(o, kind, lane, z + this.rng.range(-1.5, 1.5), params.flowSpeed);
+    const oncoming = params.twoWay && this.rng.chance(params.preset === 'insane' ? 0.42 : 0.25);
+    this.place(o, kind, lane, z + this.rng.range(-1.5, 1.5), oncoming ? -params.flowSpeed : params.flowSpeed);
     if (params.laneChangers && kind !== 'truck' && this.rng.chance(params.laneChangeChance)) {
       o.laneChange = 'armed';
     }
@@ -244,7 +261,7 @@ export class Traffic {
 
   private updateLaneChanges(dt: number) {
     let parkedAhead = false;
-    for (const o of this.pool) if (o.active && !o.moving && o.z < 0) parkedAhead = true;
+    for (const o of this.pool) if (o.active && !o.moving && o.kind !== 'coin' && o.z < 0) parkedAhead = true;
 
     for (const o of this.pool) {
       if (!o.active || o.laneChange === 'none') continue;

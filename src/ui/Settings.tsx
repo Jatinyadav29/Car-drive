@@ -43,6 +43,7 @@ function Segmented<T extends string | boolean>({
 
 export function Settings() {
   const settings = useGameStore((s) => s.settings);
+  const phase = useGameStore((s) => s.phase);
   const tier = useGameStore(selectTier);
   const update = useGameStore((s) => s.updateSettings);
   const set = <K extends keyof SettingsShape>(key: K) => (v: SettingsShape[K]) => update({ [key]: v } as Partial<SettingsShape>);
@@ -87,6 +88,17 @@ export function Settings() {
         ]}
         onChange={set('reducedMotion')}
       />
+      {phase === 'menu' && (
+        <Segmented
+          label="Weather"
+          value={settings.weather}
+          options={[
+            { value: 'dry', label: 'Dry' },
+            { value: 'rain', label: 'Rain' },
+          ]}
+          onChange={set('weather')}
+        />
+      )}
     </div>
   );
 }

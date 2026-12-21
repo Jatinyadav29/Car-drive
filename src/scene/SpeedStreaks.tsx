@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { EFFECTS, PLAYER } from '../config';
+import { EFFECTS } from '../config';
 import { game } from '../engine/game';
 import { clamp, createRng, smoothstep } from '../engine/math';
 
@@ -24,7 +24,7 @@ export function SpeedStreaks({ count = EFFECTS.streakCount }: { count?: number }
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const p = game.player;
-    const frac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+    const frac = clamp(p.speed / game.capabilities.nitroSpeed, 0, 1);
     const visibility = smoothstep((frac - EFFECTS.streakStart) / (1 - EFFECTS.streakStart));
     if (material.current) material.current.opacity = visibility * (p.boosting ? 0.9 : 0.45);
     const m = mesh.current;

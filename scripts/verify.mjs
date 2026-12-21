@@ -61,7 +61,7 @@ async function sample(page, ms) {
 const G = (page, fn) => page.evaluate(fn);
 const state = (page) => G(page, () => {
   const g = window.__game;
-  return { phase: g.phase, x: g.player.x, speed: g.player.speed, lives: g.player.lives, boosting: g.player.boosting, combo: g.combo, score: g.stats.score, distance: g.stats.distance, nearMisses: g.stats.nearMisses, laneTarget: g.laneTarget };
+  return { phase: g.phase, x: g.player.x, speed: g.player.speed, damage: g.player.damage, boosting: g.player.boosting, combo: g.combo, score: g.stats.score, distance: g.stats.distance, nearMisses: g.stats.nearMisses, laneTarget: g.laneTarget };
 });
 
 async function waitReady(page) {
@@ -102,6 +102,7 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   await page.addInitScript(probe);
+  await page.addInitScript(() => localStorage.setItem('bnr.wallet.v1', JSON.stringify({ balance: 18 })));
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 200)));
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -222,11 +223,19 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   await page.waitForTimeout(1600);
   const overText = await page.evaluate(() => document.querySelector('.game-over')?.innerText ?? '');
   await page.screenshot({ path: `${OUT}/08-game-over.png` });
-  check('three hits end the run with a results screen', /Run over/i.test(overText) && /Top speed/i.test(overText), overText.replace(/\n+/g, ' | ').slice(0, 140));
+  check('cumulative damage ends the run with a results screen', /Run over/i.test(overText) && /Top speed/i.test(overText), overText.replace(/\n+/g, ' | ').slice(0, 140));
   const topSpeedShown = /(\d+) km\/h/.exec(overText)?.[1];
   check('game over shows the real top speed (old bug: always 0)', +topSpeedShown > 100, `${topSpeedShown} km/h`);
-  const best = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.best.v2') || '{}'));
-  check('high score saved to localStorage', best.score > 0, JSON.stringify(best));
+  if (await page.locator('button:has-text("Crash replay")').count()) {
+    await page.click('button:has-text("Crash replay")');
+    const replayCanvas = await page.waitForSelector('.crash-replay canvas', { timeout: 5000 }).catch(() => null);
+    check('crash replay reconstructs and plays the final seconds', !!replayCanvas, replayCanvas ? 'replay canvas visible' : 'missing replay canvas');
+    await page.click('button:has-text("Close replay")').catch(() => undefined);
+  } else {
+    check('crash replay reconstructs and plays the final seconds', false, 'replay button missing');
+  }
+  const best = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.best.v3') || '{}'));
+  check('high score saved for Normal difficulty', best.normal?.score > 0, JSON.stringify(best));
 
   await page.keyboard.press('KeyR');
   await page.waitForTimeout(300);
@@ -237,13 +246,21 @@ const browser = await chromium.launch({ executablePath: EXE, headless: true, arg
   await waitReady(page);
   const bestLine = await page.textContent('.best-line').catch(() => '');
   check('best score shown after reload', /Best/.test(bestLine ?? ''), bestLine ?? '');
+  const ghostLine = await page.textContent('.ghost-ready').catch(() => '');
+  check('best run ghost is offered after reload', /translucent car/i.test(ghostLine ?? ''), ghostLine ?? '');
+  await page.locator('.upgrade-card').first().click();
+  const upgradeState = await page.evaluate(() => ({
+    wallet: JSON.parse(localStorage.getItem('bnr.wallet.v1') || '{}').balance,
+    engine: JSON.parse(localStorage.getItem('bnr.upgrades.v1') || '{}').engine,
+  }));
+  check('coins buy and persist an engine upgrade', upgradeState.wallet === 0 && upgradeState.engine === 1, JSON.stringify(upgradeState));
 
   // Memory across several restarts
   const heap0 = await G(page, () => performance.memory.usedJSHeapSize / 1048576);
   for (let i = 0; i < 5; i++) {
     await G(page, () => document.querySelector('button.primary.big')?.click());
     await page.waitForTimeout(150);
-    await G(page, () => { window.__game.player.lives = 1; window.__game.player.invuln = 0; });
+    await G(page, () => { window.__game.player.damage = 99; window.__game.player.invuln = 0; });
     await page.keyboard.press('Escape');
     await page.click('button:has-text("Menu")');
     await page.waitForTimeout(150);

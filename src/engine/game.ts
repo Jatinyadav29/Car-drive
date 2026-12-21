@@ -1,20 +1,33 @@
 import {
   CAMERA,
+  COLLISION,
+  COINS,
+  DAMAGE,
   LANE_CENTERS,
-  LIVES,
+  MODES,
   NITRO,
   PERFORMANCE,
   PLAYER,
   ROAD,
   ROAD_HALF_WIDTH,
   SCORING,
+  WEATHER,
 } from '../config';
-import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
+import { difficultyAt, difficultyParams, type DifficultyParams, type DifficultyPreset } from './difficulty';
 import { approach, clamp, createRng, damp, lerp, type Rng } from './math';
 import { Traffic } from './traffic';
-import type { GameEvent, InputState, Obstacle, Phase, PlayerState, RunStats } from './types';
+import { InputLog } from './inputLog';
+import { capabilitiesFor, DEFAULT_UPGRADES, type CarCapabilities } from './capabilities';
+import type { GameEvent, GameMode, InputState, Obstacle, Phase, PlayerState, RunStats, Weather } from './types';
 
 type Listener = (event: GameEvent) => void;
+
+export function comboTier(combo: number): 'Warmup' | 'Flow' | 'Surge' | 'Afterburn' {
+  if (combo >= 12) return 'Afterburn';
+  if (combo >= 8) return 'Surge';
+  if (combo >= 4) return 'Flow';
+  return 'Warmup';
+}
 
 const freshPlayer = (): PlayerState => ({
   x: 0,
@@ -24,7 +37,7 @@ const freshPlayer = (): PlayerState => ({
   nitro: 1,
   boosting: false,
   braking: false,
-  lives: LIVES.max,
+  damage: 0,
   invuln: 0,
   shake: 0,
   flash: 0,
@@ -38,12 +51,13 @@ const freshStats = (): RunStats => ({
   topSpeed: 0,
   nearMisses: 0,
   bestCombo: 0,
+  coins: 0,
   duration: 0,
 });
 
 /**
- * The whole simulation: framework-free, allocation-free per frame, and
- * deterministic for a given seed and input sequence.
+ * Framework-free fixed-step simulation, deterministic for a given seed and
+ * recorded input sequence.
  */
 export class Game {
   phase: Phase = 'menu';
@@ -58,14 +72,24 @@ export class Game {
   scroll = 0;
   level = 0;
   params: DifficultyParams = difficultyParams(0);
+  preset: DifficultyPreset = 'normal';
+  mode: GameMode = 'endless';
+  weather: Weather = 'dry';
+  capabilities: CarCapabilities = capabilitiesFor(DEFAULT_UPGRADES);
   /** Lane chosen by a swipe; null when steering manually. */
   laneTarget: number | null = null;
+  readonly inputLog = new InputLog();
+  simulationTick = 0;
+  runTick = 0;
+  private accumulator = 0;
 
   private readonly rng: Rng;
+  readonly seed: number;
   readonly traffic: Traffic;
   private listeners = new Set<Listener>();
 
   constructor(seed = Date.now()) {
+    this.seed = seed;
     this.rng = createRng(seed);
     this.traffic = new Traffic(this.rng);
   }
@@ -91,16 +115,30 @@ export class Game {
     this.player.halfLength = halfLength;
   }
 
-  start() {
+  start(
+    preset: DifficultyPreset = this.preset,
+    mode: GameMode = this.mode,
+    weather: Weather = this.weather,
+    capabilities: CarCapabilities = this.capabilities,
+  ) {
+    this.preset = preset;
+    this.mode = mode;
+    this.weather = weather;
+    this.capabilities = capabilities;
+    this.rng.reset(this.seed);
     const { halfWidth, halfLength } = this.player;
-    this.player = { ...freshPlayer(), halfWidth, halfLength, speed: this.player.speed };
+    this.player = { ...freshPlayer(), halfWidth, halfLength, speed: PLAYER.attractSpeed };
     this.stats = freshStats();
     this.combo = 0;
     this.comboTimer = 0;
     this.multiplier = 1;
     this.laneTarget = null;
+    this.accumulator = 0;
+    this.simulationTick = 0;
+    this.runTick = 0;
+    this.inputLog.reset();
     this.level = 0;
-    this.params = difficultyParams(0);
+    this.params = difficultyParams(0, this.preset, this.mode === 'twoWay');
     this.traffic.reset();
     this.phase = 'playing';
   }
@@ -108,12 +146,15 @@ export class Game {
   toMenu() {
     this.traffic.reset();
     this.phase = 'menu';
-    this.player.lives = LIVES.max;
+    this.player.damage = 0;
     this.player.invuln = 0;
   }
 
   pause() {
-    if (this.phase === 'playing') this.phase = 'paused';
+    if (this.phase === 'playing') {
+      this.phase = 'paused';
+      this.accumulator = 0;
+    }
   }
 
   resume() {
@@ -137,20 +178,53 @@ export class Game {
 
   step(rawDt: number, input: InputState) {
     if (this.phase === 'paused') return;
-    const dt = Math.min(rawDt, PERFORMANCE.maxFrameDelta);
+    if (!Number.isFinite(rawDt) || rawDt <= 0) return;
+    this.accumulator += Math.min(rawDt, PERFORMANCE.maxFrameDelta);
+    let steps = 0;
+    while (this.accumulator + 1e-9 >= PERFORMANCE.simulationStep) {
+      if (this.phase === 'playing') {
+        this.inputLog.append(input);
+        this.runTick++;
+      }
+      this.fixedStep(PERFORMANCE.simulationStep, input);
+      this.accumulator -= PERFORMANCE.simulationStep;
+      this.simulationTick++;
+      steps++;
+      if (steps >= 6) {
+        this.accumulator = 0;
+        break;
+      }
+    }
+  }
+
+  private fixedStep(dt: number, input: InputState) {
     this.time += dt;
 
     if (this.phase === 'playing') {
       this.level = difficultyAt(this.stats.distance);
-      this.params = difficultyParams(this.level);
+      this.params = difficultyParams(this.level, this.preset, this.mode === 'twoWay');
     }
 
     this.updatePlayer(dt, input);
-    this.traffic.update(dt, this.player.speed, this.params, this.phase === 'playing');
+    this.traffic.update(
+      dt,
+      this.player.speed,
+      this.params,
+      this.phase === 'playing',
+      (this.capabilities.lateralSpeedHigh / PLAYER.lateralSpeedHigh)
+        * (this.weather === 'rain' ? WEATHER.wetLateralSpeed : 1),
+      this.capabilities.nitroSpeed,
+    );
 
     if (this.phase === 'playing') {
       this.resolveContacts();
-      this.updateScore(dt);
+      if (this.phase === 'playing') {
+        this.updateScore(dt);
+        if (this.mode === 'timeAttack' && this.stats.duration >= MODES.timeAttackSeconds) {
+          this.phase = 'over';
+          this.emit({ type: 'gameOver' });
+        }
+      }
     }
   }
 
@@ -192,19 +266,19 @@ export class Game {
     const canBoost = p.boosting ? p.nitro > 0 : p.nitro > NITRO.minToStart;
     p.boosting = input.nitro && canBoost;
     p.nitro = p.boosting
-      ? Math.max(0, p.nitro - NITRO.drainPerSec * dt)
-      : Math.min(1, p.nitro + NITRO.regenPerSec * dt);
+      ? Math.max(0, p.nitro - this.capabilities.nitroDrainPerSec * dt)
+      : Math.min(1, p.nitro + this.capabilities.nitroRegenPerSec * dt);
     p.braking = input.brake && !p.boosting;
 
     const target = p.boosting
-      ? PLAYER.nitroSpeed
+      ? this.capabilities.nitroSpeed
       : p.braking
         ? this.minSpeed()
         : input.throttle
-          ? PLAYER.throttleSpeed
-          : this.params.cruiseSpeed;
+          ? this.capabilities.throttleSpeed
+          : this.params.cruiseSpeed * this.capabilities.speedMultiplier;
     if (p.speed < target) {
-      p.speed = approach(p.speed, target, (p.boosting ? PLAYER.nitroAccel : PLAYER.accel) * dt);
+      p.speed = approach(p.speed, target, (p.boosting ? this.capabilities.nitroAcceleration : this.capabilities.acceleration) * dt);
     } else {
       p.speed = approach(p.speed, target, (p.braking ? PLAYER.brakeDecel : PLAYER.coastDecel) * dt);
     }
@@ -223,9 +297,10 @@ export class Game {
         this.laneTarget = null;
       }
     }
-    const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
-    const lateralMax = lerp(PLAYER.lateralSpeedLow, PLAYER.lateralSpeedHigh, speedFrac);
-    p.vx = damp(p.vx, axis * lateralMax, PLAYER.lateralResponse, dt);
+    const speedFrac = clamp(p.speed / this.capabilities.nitroSpeed, 0, 1);
+    const wet = this.weather === 'rain';
+    const lateralMax = lerp(this.capabilities.lateralSpeedLow, this.capabilities.lateralSpeedHigh, speedFrac) * (wet ? WEATHER.wetLateralSpeed : 1);
+    p.vx = damp(p.vx, axis * lateralMax, this.capabilities.lateralResponse * (wet ? WEATHER.wetGrip : 1), dt);
     p.x += p.vx * dt;
     const limit = ROAD_HALF_WIDTH - p.halfWidth - PLAYER.edgeMargin;
     if (Math.abs(p.x) > limit) {
@@ -248,6 +323,16 @@ export class Game {
       const dz = Math.abs(o.z);
       const reachZ = p.halfLength + o.halfLength;
       const dx = Math.abs(o.x - p.x);
+      if (o.kind === 'coin') {
+        if (dz < reachZ && dx < hitHalfWidth + o.halfWidth) {
+          o.active = false;
+          this.stats.coins += COINS.value;
+          this.emit({ type: 'coin', amount: COINS.value });
+        } else if (o.z > reachZ) {
+          o.active = false;
+        }
+        continue;
+      }
       if (!o.hit && dz < reachZ && dx < hitHalfWidth + o.halfWidth && p.invuln <= 0) {
         this.hit(o);
         if (this.phase !== 'playing') return;
@@ -281,6 +366,7 @@ export class Game {
       points,
       combo: this.combo,
       multiplier: this.multiplier,
+      tier: comboTier(this.combo),
       side: o.x < this.player.x ? -1 : 1,
     });
   }
@@ -295,18 +381,20 @@ export class Game {
   private hit(o: Obstacle) {
     const p = this.player;
     o.hit = true;
-    p.lives -= 1;
-    p.invuln = LIVES.invulnSeconds;
-    p.speed = Math.max(this.minSpeed(), p.speed * LIVES.hitSpeedFactor);
+    const impactSpeed = Math.abs(p.speed - o.speed);
+    const damage = Math.min(DAMAGE.maxPerImpact, DAMAGE.base + impactSpeed * DAMAGE.perMeterPerSecond);
+    p.damage = Math.min(DAMAGE.max, p.damage + damage);
+    p.invuln = COLLISION.invulnSeconds;
+    p.speed = Math.max(this.minSpeed(), p.speed * COLLISION.hitSpeedFactor);
     p.shake = 1;
     p.flash = 1;
     p.boosting = false;
     const away = Math.sign(p.x - o.x) || (this.rng.chance(0.5) ? 1 : -1);
-    p.vx = away * LIVES.knockbackSpeed;
+    p.vx = away * COLLISION.knockbackSpeed;
     this.laneTarget = null;
     this.endCombo();
-    this.emit({ type: 'hit', livesLeft: p.lives });
-    if (p.lives <= 0) {
+    this.emit({ type: 'hit', damage, totalDamage: p.damage, impactSpeed });
+    if (p.damage >= DAMAGE.wreckAt) {
       this.phase = 'over';
       this.emit({ type: 'gameOver' });
     }

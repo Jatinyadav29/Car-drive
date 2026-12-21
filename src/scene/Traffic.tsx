@@ -33,6 +33,8 @@ function makeMaterial(kind: PartMaterial): THREE.Material {
       return new THREE.MeshStandardMaterial({ color: '#f2f0ea', roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0.25 });
     case 'barrier':
       return new THREE.MeshStandardMaterial({ color: '#f07a12', roughness: 0.5, emissive: '#c04a00', emissiveIntensity: 0.2 });
+    case 'coin':
+      return new THREE.MeshStandardMaterial({ color: '#ffcd4a', metalness: 0.88, roughness: 0.18, emissive: '#e89117', emissiveIntensity: 0.8 });
   }
 }
 
@@ -45,7 +47,7 @@ function makeGeometry(shape: PartShape): THREE.BufferGeometry {
     case 'cone':
       return new THREE.ConeGeometry(shape.radius, shape.height, 12);
     case 'cylinder':
-      return new THREE.CylinderGeometry(shape.radius, shape.radius, shape.height, 12);
+      return new THREE.CylinderGeometry(shape.radius, shape.radius, shape.height, 16).rotateX(Math.PI / 2);
     case 'sphere':
       return new THREE.SphereGeometry(shape.radius, 10, 8);
   }
@@ -116,7 +118,8 @@ export function Traffic() {
           const k = clamp(o.laneChangeT / TRAFFIC.laneChangeSeconds, 0, 1);
           yaw = -Math.sin(Math.PI * k) * TRAFFIC.laneChangeYaw * Math.sign(o.toLane - o.lane);
         }
-        tmpQuat.setFromAxisAngle(yAxis, yaw + (o.kind === 'cone' ? o.variant * Math.PI : 0));
+        if (o.kind === 'coin') yaw = Math.sin(t * 1.8 + o.id) * 0.45;
+        tmpQuat.setFromAxisAngle(yAxis, yaw + (o.speed < 0 ? Math.PI : 0) + (o.kind === 'cone' ? o.variant * Math.PI : 0));
         vehicleMatrix.compose(tmpPos.set(o.x, 0, o.z), tmpQuat, unitScale);
         for (const [x, y, z] of def.offsets) {
           partMatrix.makeTranslation(x, y, z);

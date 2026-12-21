@@ -1,6 +1,8 @@
 import type { ObstacleKind } from '../config';
 
 export type Phase = 'menu' | 'playing' | 'paused' | 'over';
+export type GameMode = 'endless' | 'timeAttack' | 'twoWay';
+export type Weather = 'dry' | 'rain';
 
 /** Continuous input sampled once per frame. */
 export interface InputState {
@@ -45,7 +47,7 @@ export interface PlayerState {
   nitro: number;
   boosting: boolean;
   braking: boolean;
-  lives: number;
+  damage: number;
   invuln: number;
   shake: number;
   flash: number;
@@ -59,11 +61,13 @@ export interface RunStats {
   topSpeed: number;
   nearMisses: number;
   bestCombo: number;
+  coins: number;
   duration: number;
 }
 
 export type GameEvent =
-  | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; side: -1 | 1 }
-  | { type: 'hit'; livesLeft: number }
+  | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; tier: string; side: -1 | 1 }
+  | { type: 'hit'; damage: number; totalDamage: number; impactSpeed: number }
+  | { type: 'coin'; amount: number }
   | { type: 'comboEnd'; combo: number }
   | { type: 'gameOver' };

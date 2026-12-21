@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { ASSETS, CAR_VISUAL, WORLD } from '../config';
-import { game } from '../engine/game';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { ASSETS, CAR_VISUAL, ROAD, WORLD } from '../config';
+import { game, type Game } from '../engine/game';
 import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
 import { createRadialTexture } from './textures';
@@ -138,6 +139,7 @@ export function Car() {
   const brake = useRef<THREE.MeshBasicMaterial>(null);
   const brakeR = useRef<THREE.MeshBasicMaterial>(null);
   const flames = useRef<THREE.Group>(null);
+  const damageMarks = useRef<(THREE.Mesh | null)[]>([]);
   const pose = useRef({ pitch: 0, roll: 0, yaw: 0, steer: 0, spin: 0 });
 
   const halfL = layout.size.z / 2;
@@ -180,6 +182,9 @@ export function Car() {
     body.current.rotation.set(pp.pitch, pp.yaw + wobble, pp.roll);
     // Flicker during invulnerability.
     body.current.visible = p.invuln <= 0 || Math.floor(game.time * 14) % 2 === 0;
+    damageMarks.current.forEach((mark, i) => {
+      if (mark) mark.visible = p.damage >= [18, 42, 68][i];
+    });
 
     steerQuat.setFromAxisAngle(layout.steerAxis, pp.steer);
     for (const w of layout.wheels) {
@@ -206,6 +211,19 @@ export function Car() {
     <group ref={rig}>
       <group ref={body}>
         <primitive object={gltf.scene} />
+        {/* Fixed scratch decals appear in stages as the body takes damage. */}
+        {[-1, 0, 1].map((side, i) => (
+          <mesh
+            key={side}
+            ref={(mesh) => { damageMarks.current[i] = mesh; }}
+            position={[side * 0.24, layout.size.y * 0.46, halfL - 0.16]}
+            rotation={[0, 0, side === 0 ? -0.55 : side * 0.55]}
+            visible={false}
+          >
+            <boxGeometry args={[0.035, 0.22, 0.012]} />
+            <meshBasicMaterial color="#391b1c" toneMapped={false} />
+          </mesh>
+        ))}
         {/* Brake lamps: additive glows over the model's tail lights. */}
         {[-1, 1].map((side) => (
           <mesh key={side} position={[side * CAR_VISUAL.brakeLampX, layout.size.y * CAR_VISUAL.brakeLampHeight, halfL + 0.04]}>
@@ -253,6 +271,63 @@ export function Car() {
           decay={1.4}
         />
       ))}
+    </group>
+  );
+}
+
+/** Translucent replay car, advanced by the saved fixed-tick input log. */
+export function GhostCar({ simulation }: { simulation: Game }) {
+  const gltf = useLoader(GLTFLoader, ASSETS.carModel, (loader) => loader.setMeshoptDecoder(MeshoptDecoder));
+  const model = useMemo(() => {
+    const clone = cloneSkinned(gltf.scene);
+    const materials = new Set<THREE.Material>();
+    clone.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const ghostMaterial = (source: THREE.Material) => {
+        const material = source.clone();
+        material.transparent = true;
+        material.opacity = 0.32;
+        material.depthWrite = false;
+        if ('color' in material && material.color instanceof THREE.Color) {
+          material.color.lerp(new THREE.Color('#72dfff'), 0.58);
+        }
+        if (material instanceof THREE.MeshStandardMaterial) {
+          material.emissive.set('#36bfff');
+          material.emissiveIntensity = 0.55;
+        }
+        materials.add(material);
+        return material;
+      };
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(ghostMaterial)
+        : ghostMaterial(mesh.material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 1;
+    });
+    return { clone, materials };
+  }, [gltf]);
+  const rig = useRef<THREE.Group>(null);
+
+  useLayoutEffect(() => {
+    simulation.setCarSize(game.player.halfWidth, game.player.halfLength);
+    return () => model.materials.forEach((material) => material.dispose());
+  }, [model, simulation]);
+
+  useFrame(() => {
+    const relativeZ = game.stats.distance - simulation.stats.distance;
+    const visible = game.phase === 'playing'
+      && simulation.phase === 'playing'
+      && relativeZ < ROAD.viewAhead
+      && relativeZ > -ROAD.viewBehind;
+    if (!rig.current) return;
+    rig.current.visible = visible;
+    if (visible) rig.current.position.set(simulation.player.x, 0.02, relativeZ);
+  });
+
+  return (
+    <group ref={rig} visible={false}>
+      <primitive object={model.clone} />
     </group>
   );
 }

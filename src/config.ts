@@ -69,8 +69,34 @@ export const NITRO = {
   minToStart: 0.08,
 } as const;
 
-export const LIVES = {
-  max: 3,
+export const DAMAGE = {
+  max: 100,
+  /** Every impact has a base cost plus a fraction of relative closing speed. */
+  base: 8,
+  perMeterPerSecond: 0.38,
+  maxPerImpact: 42,
+  wreckAt: 100,
+};
+
+export const MODES = {
+  timeAttackSeconds: 120,
+} as const;
+
+export const WEATHER = {
+  wetGrip: 0.76,
+  wetLateralSpeed: 0.88,
+  rainCount: 180,
+  rainFallSpeed: 13,
+  rainFollowSpeed: 0.72,
+} as const;
+
+export const COINS = {
+  spawnChancePerRow: 0.45,
+  value: 1,
+  maxUpgradeLevel: 5,
+} as const;
+
+export const COLLISION = {
   invulnSeconds: 1.6,
   hitSpeedFactor: 0.55,
   /** Sideways speed (m/s) the car is pushed away from an obstacle. */
@@ -123,7 +149,7 @@ export const DIFFICULTY = {
   graceDistance: 140,
 } as const;
 
-export type ObstacleKind = 'sedan' | 'coupe' | 'truck' | 'cone' | 'barrier';
+export type ObstacleKind = 'sedan' | 'coupe' | 'truck' | 'cone' | 'barrier' | 'coin';
 
 export interface ObstacleSpec {
   halfWidth: number;
@@ -139,6 +165,7 @@ export const OBSTACLES: Record<ObstacleKind, ObstacleSpec> = {
   truck: { halfWidth: 1.2, halfLength: 4.6, moving: true, weight: 2 },
   cone: { halfWidth: 0.32, halfLength: 0.32, moving: false, weight: 4 },
   barrier: { halfWidth: 1.05, halfLength: 0.3, moving: false, weight: 3 },
+  coin: { halfWidth: 0.42, halfLength: 0.12, moving: false, weight: 0 },
 };
 
 export const TRAFFIC = {
@@ -230,13 +257,12 @@ export interface QualityProfile {
   motionBlur: boolean;
   streaks: boolean;
   treeFraction: number;
-  antialias: boolean;
 }
 
 export const QUALITY: Record<QualityTier, QualityProfile> = {
-  low: { dpr: [0.75, 1], bloom: false, motionBlur: false, streaks: true, treeFraction: 0.4, antialias: false },
-  medium: { dpr: [1, 1.5], bloom: true, motionBlur: false, streaks: true, treeFraction: 0.7, antialias: false },
-  high: { dpr: [1, 2], bloom: true, motionBlur: true, streaks: true, treeFraction: 1, antialias: true },
+  low: { dpr: [0.75, 1], bloom: false, motionBlur: false, streaks: true, treeFraction: 0.4 },
+  medium: { dpr: [1, 1.5], bloom: true, motionBlur: false, streaks: true, treeFraction: 0.7 },
+  high: { dpr: [1, 2], bloom: true, motionBlur: true, streaks: true, treeFraction: 1 },
 };
 
 export const PERFORMANCE = {
@@ -245,7 +271,9 @@ export const PERFORMANCE = {
   sampleSeconds: 2.5,
   /** Ignore the first seconds after (re)start while shaders warm up. */
   warmupSeconds: 2,
-  maxFrameDelta: 1 / 20,
+  /** Fixed simulation tick (60 Hz) and maximum elapsed time accepted per frame. */
+  simulationStep: 1 / 60,
+  maxFrameDelta: 0.1,
 } as const;
 
 export const AUDIO = {
@@ -268,7 +296,11 @@ export const AUDIO = {
 } as const;
 
 export const STORAGE_KEYS = {
-  best: 'bnr.best.v2',
+  best: 'bnr.best.v3',
+  legacyBest: 'bnr.best.v2',
+  ghosts: 'bnr.ghosts.v1',
+  wallet: 'bnr.wallet.v1',
+  upgrades: 'bnr.upgrades.v1',
   settings: 'bnr.settings.v2',
 } as const;
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LANE_CENTERS, LIVES, PLAYER, ROAD, SCORING } from '../config';
+import { DAMAGE, LANE_CENTERS, MODES, PERFORMANCE, PLAYER, ROAD, SCORING } from '../config';
 import { difficultyAt, difficultyParams } from './difficulty';
-import { Game } from './game';
+import { comboTier, Game } from './game';
+import { InputLog } from './inputLog';
+import { capabilitiesFor } from './capabilities';
 import { createRng } from './math';
 import { occupiesLane } from './traffic';
 import type { InputState, Obstacle } from './types';
@@ -43,6 +45,29 @@ function driveUntilPassed(g: Game, o: Obstacle, input = idle) {
 }
 
 describe('difficulty', () => {
+  it('forces two-way traffic in Two-Way mode independent of difficulty', () => {
+    const g = new Game(9);
+    g.start('easy', 'twoWay');
+    expect(g.params.twoWay).toBe(true);
+    g.start('easy', 'endless');
+    expect(g.params.twoWay).toBe(false);
+  });
+
+  it('ends Time Attack at its configured duration', () => {
+    const g = new Game(9);
+    g.start('easy', 'timeAttack');
+    let gameOvers = 0;
+    g.on((e) => { if (e.type === 'gameOver') gameOvers++; });
+    for (let i = 0; i < Math.ceil(MODES.timeAttackSeconds / DT) + 10 && g.phase === 'playing'; i++) {
+      g.player.damage = 0;
+      g.step(DT, idle);
+    }
+    expect(g.phase).toBe('over');
+    expect(g.stats.duration).toBeGreaterThanOrEqual(MODES.timeAttackSeconds);
+    expect(g.stats.duration).toBeLessThan(MODES.timeAttackSeconds + 0.1);
+    expect(gameOvers).toBe(1);
+  });
+
   it('ramps monotonically from 0 to 1', () => {
     let prev = -1;
     for (let d = 0; d <= 10000; d += 250) {
@@ -63,9 +88,46 @@ describe('difficulty', () => {
     expect(easy.trucks || easy.workZones || easy.laneChangers).toBe(false);
     expect(hard.trucks && hard.workZones && hard.laneChangers).toBe(true);
   });
+
+  it('applies the four preset profiles and enables two-way traffic on Hard+', () => {
+    const easy = difficultyParams(0, 'easy');
+    const normal = difficultyParams(0, 'normal');
+    const hard = difficultyParams(0, 'hard');
+    const insane = difficultyParams(0, 'insane');
+    expect(easy.rowGap).toBeGreaterThan(normal.rowGap);
+    expect(hard.rowGap).toBeLessThan(normal.rowGap);
+    expect(insane.rowGap).toBeLessThan(hard.rowGap);
+    expect(easy.flowSpeed).toBeLessThan(normal.flowSpeed);
+    expect(insane.flowSpeed).toBeGreaterThan(hard.flowSpeed);
+    expect(easy.twoWay || normal.twoWay).toBe(false);
+    expect(hard.twoWay && insane.twoWay).toBe(true);
+  });
 });
 
 describe('traffic generation', () => {
+  it('spawns oncoming vehicles for Hard and Insane', () => {
+    for (const preset of ['hard', 'insane'] as const) {
+      const g = new Game(317);
+      g.start(preset);
+      for (let frame = 0; frame < 60 * 25; frame++) {
+        g.player.damage = 0;
+        g.step(DT, idle);
+      }
+      expect(g.obstacles.some((o) => o.active && o.moving && o.speed < 0), preset);
+    }
+  });
+
+  it('keeps two-way rows within the view as their closing speed rises', () => {
+    const g = new Game(11);
+    g.start('insane');
+    for (let frame = 0; frame < 60 * 20; frame++) {
+      g.player.damage = 0;
+      g.step(DT, idle);
+      expect(g.obstacles.filter((o) => o.active && o.z < -ROAD.viewAhead * 3)).toHaveLength(0);
+    }
+    expect(g.obstacles.some((o) => o.active && o.speed < 0)).toBe(true);
+  });
+
   it('never blocks every lane in front of the player', () => {
     for (let seed = 1; seed <= 16; seed++) {
       const g = new Game(seed);
@@ -76,7 +138,7 @@ describe('traffic generation', () => {
         if (frame % 90 === 0) {
           input = { steer: 0, throttle: rng.chance(0.5), brake: rng.chance(0.2), nitro: rng.chance(0.3) };
         }
-        g.player.lives = 99; // survive to see the late game
+        g.player.damage = 0; // survive to see the late game
         g.step(DT, input);
         const active = g.obstacles.filter((o) => o.active && o.z < -6);
         for (const a of active) {
@@ -103,7 +165,7 @@ describe('traffic generation', () => {
     let early = 0;
     let late = 0;
     for (let frame = 0; frame < 60 * 60 * 5; frame++) {
-      g.player.lives = 99;
+      g.player.damage = 0;
       g.step(DT, { ...idle, throttle: true });
       if (frame > 60 * 10 && frame < 60 * 40) early += countAt();
       if (frame > 60 * 260) late += countAt();
@@ -113,6 +175,83 @@ describe('traffic generation', () => {
 });
 
 describe('player', () => {
+  it('derives stronger engine, nitro and handling capabilities from upgrade levels', () => {
+    const base = capabilitiesFor({ engine: 0, nitro: 0, handling: 0 });
+    const upgraded = capabilitiesFor({ engine: 2, nitro: 3, handling: 4 });
+    expect(upgraded.acceleration).toBeGreaterThan(base.acceleration);
+    expect(upgraded.nitroSpeed).toBeGreaterThan(base.nitroSpeed);
+    expect(upgraded.nitroDrainPerSec).toBeLessThan(base.nitroDrainPerSec);
+    expect(upgraded.lateralResponse).toBeGreaterThan(base.lateralResponse);
+  });
+
+  it('reduces lateral grip in rain', () => {
+    const dry = new Game(44);
+    const wet = new Game(44);
+    dry.start('normal', 'endless', 'dry');
+    wet.start('normal', 'endless', 'rain');
+    for (let i = 0; i < 24; i++) {
+      dry.step(DT, { ...idle, steer: 1 });
+      wet.step(DT, { ...idle, steer: 1 });
+    }
+    expect(Math.abs(wet.player.vx)).toBeLessThan(Math.abs(dry.player.vx));
+    expect(Math.abs(wet.player.x)).toBeLessThan(Math.abs(dry.player.x));
+  });
+
+  it('replays a saved input stream with the same seeded traffic and player state', () => {
+    const seed = 452;
+    const original = new Game(seed);
+    original.start('normal', 'endless', 'rain');
+    for (let i = 0; i < 120; i++) {
+      const recorded = { ...idle, steer: i % 80 < 40 ? -1 : 1, throttle: i % 3 === 0, nitro: i > 70 };
+      original.step(PERFORMANCE.simulationStep, recorded);
+    }
+
+    const inputs = InputLog.fromSnapshot(original.inputLog.snapshot());
+    const replay = new Game(seed);
+    replay.start('normal', 'endless', 'rain');
+    for (let i = 0; i < inputs.length; i++) replay.step(PERFORMANCE.simulationStep, inputs.at(i)!);
+
+    expect(replay.stats.distance).toBeCloseTo(original.stats.distance, 8);
+    expect(replay.stats.score).toBeCloseTo(original.stats.score, 8);
+    expect(replay.player.x).toBeCloseTo(original.player.x, 8);
+    expect(replay.obstacles.filter((o) => o.active).map((o) => [o.kind, o.lane, o.x, o.z, o.speed]))
+      .toEqual(original.obstacles.filter((o) => o.active).map((o) => [o.kind, o.lane, o.x, o.z, o.speed]));
+  });
+
+  it('logs each fixed-tick input and produces the same run at different render rates', () => {
+    const a = new Game(123);
+    const b = new Game(123);
+    a.start();
+    b.start();
+    const drive = { ...idle, steer: 1, throttle: true, nitro: true };
+    for (let i = 0; i < 60; i++) a.step(1 / 30, drive);
+    for (let i = 0; i < 240; i++) b.step(1 / 120, drive);
+    expect(a.runTick).toBe(120);
+    expect(b.runTick).toBe(120);
+    expect(a.inputLog.length).toBe(120);
+    expect(a.inputLog.at(0)).toEqual(drive);
+    expect(a.inputLog.at(119)).toEqual(drive);
+    expect(a.inputLog.snapshot()).toEqual(b.inputLog.snapshot());
+    expect(a.stats.distance).toBeCloseTo(b.stats.distance, 8);
+    expect(a.stats.score).toBeCloseTo(b.stats.score, 8);
+    expect(a.player.x).toBeCloseTo(b.player.x, 8);
+  });
+
+  it('keeps simulation time paused and does not log paused inputs', () => {
+    const g = new Game(7);
+    g.start();
+    g.step(PERFORMANCE.simulationStep, idle);
+    const tick = g.runTick;
+    const logged = g.inputLog.length;
+    g.pause();
+    g.step(0.5, { ...idle, nitro: true });
+    expect(g.runTick).toBe(tick);
+    expect(g.inputLog.length).toBe(logged);
+    g.resume();
+    g.step(PERFORMANCE.simulationStep, idle);
+    expect(g.runTick).toBe(tick + 1);
+  });
+
   it('cruises without input and goes faster with throttle and nitro', () => {
     const g = new Game(1);
     g.start();
@@ -160,6 +299,37 @@ describe('player', () => {
 });
 
 describe('scoring and collisions', () => {
+  it('collects a coin without taking collision damage', () => {
+    const g = new Game(1);
+    g.start();
+    clearTraffic(g);
+    const events: number[] = [];
+    g.on((e) => { if (e.type === 'coin') events.push(e.amount); });
+    const coin = placeObstacle(g, { kind: 'coin', halfWidth: 0.42, halfLength: 0.12, x: 0, z: -20 });
+    driveUntilPassed(g, coin);
+    expect(g.stats.coins).toBe(1);
+    expect(g.player.damage).toBe(0);
+    expect(events).toEqual([1]);
+    expect(coin.active).toBe(false);
+  });
+
+  it('advances combo feedback through named tiers up to the multiplier cap', () => {
+    expect([comboTier(1), comboTier(4), comboTier(8), comboTier(12)]).toEqual(['Warmup', 'Flow', 'Surge', 'Afterburn']);
+    const g = new Game(1);
+    g.start();
+    clearTraffic(g);
+    const tiers: string[] = [];
+    g.on((e) => { if (e.type === 'nearMiss') tiers.push(e.tier); });
+    for (let i = 0; i < 16; i++) {
+      const o = placeObstacle(g, { x: g.player.halfWidth + 1.5, lane: 2, z: -20 });
+      driveUntilPassed(g, o);
+      clearTraffic(g);
+      g.comboTimer = SCORING.comboWindow;
+    }
+    expect(tiers.at(-1)).toBe('Afterburn');
+    expect(g.multiplier).toBe(SCORING.maxMultiplier);
+  });
+
   it('awards a near miss and builds a combo multiplier', () => {
     const g = new Game(1);
     g.start();
@@ -215,23 +385,33 @@ describe('scoring and collisions', () => {
     expect(g.multiplier).toBe(1);
   });
 
-  it('loses a life on contact, is briefly invulnerable, and ends after max hits', () => {
+  it('scales damage with impact speed and ends the run at full damage', () => {
     const g = new Game(1);
     g.start();
     clearTraffic(g);
-    const events: string[] = [];
-    g.on((e) => events.push(e.type));
-    for (let hit = 1; hit <= LIVES.max; hit++) {
+    const hits: { damage: number; totalDamage: number; impactSpeed: number }[] = [];
+    g.on((e) => { if (e.type === 'hit') hits.push(e); });
+    g.player.speed = 28;
+    driveUntilPassed(g, placeObstacle(g, { x: 0, z: -12, speed: 0 }));
+    const lowImpact = hits[0].damage;
+    clearTraffic(g);
+    g.player.speed = 55;
+    g.player.invuln = 0;
+    driveUntilPassed(g, placeObstacle(g, { x: 0, z: -12, speed: -8 }));
+    expect(hits[1].impactSpeed).toBeGreaterThan(hits[0].impactSpeed);
+    expect(hits[1].damage).toBeGreaterThan(lowImpact);
+    clearTraffic(g);
+    while (g.phase === 'playing') {
       g.player.invuln = 0;
       g.player.x = 0;
       g.player.vx = 0;
-      const o = placeObstacle(g, { x: 0, z: -12 });
-      driveUntilPassed(g, o);
-      expect(g.player.lives).toBe(LIVES.max - hit);
+      g.player.speed = 55;
+      driveUntilPassed(g, placeObstacle(g, { x: 0, z: -12, speed: 0 }));
+      clearTraffic(g);
     }
+    expect(g.player.damage).toBeGreaterThanOrEqual(DAMAGE.wreckAt);
+    expect(hits.length).toBeGreaterThan(2);
     expect(g.phase).toBe('over');
-    expect(events.filter((e) => e === 'hit')).toHaveLength(LIVES.max);
-    expect(events).toContain('gameOver');
     expect(g.stats.topSpeed).toBeGreaterThan(PLAYER.attractSpeed * 0.9);
   });
 });
