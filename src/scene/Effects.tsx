@@ -13,7 +13,7 @@ import {
 } from 'postprocessing';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { EFFECTS, PLAYER } from '../config';
+import { EFFECTS } from '../config';
 import { game } from '../engine/game';
 import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
@@ -88,7 +88,7 @@ export function Effects({ bloom, motionBlur, multisampling }: { bloom: boolean; 
     if (pipeline.blur) {
       const p = game.player;
       const reduced = useGameStore.getState().settings.reducedMotion;
-      const frac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+      const frac = clamp(p.speed / game.capabilities.topSpeed, 0, 1);
       const target = reduced ? 0 : clamp((frac - EFFECTS.blurStart) / (1 - EFFECTS.blurStart), 0, 1) * EFFECTS.blurMax * (p.boosting ? EFFECTS.blurNitroBoost : 1);
       const blur = pipeline.blur.uniforms.get('strength')!;
       blur.value = damp(blur.value as number, target, 4, Math.min(dt, 0.05));

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import * as THREE from 'three';
-import { CAMERA, MENU_CAMERA, PLAYER } from '../config';
+import { CAMERA, MENU_CAMERA } from '../config';
 import { game } from '../engine/game';
 import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
@@ -17,6 +17,7 @@ function minVerticalFov(aspect: number) {
 
 export function CameraRig() {
   const lookAt = useRef(new THREE.Vector3(0, 1, -10));
+  const wasGarage = useRef(false);
   const orbit = useRef(0);
 
   useFrame(({ camera, size }, rawDt) => {
@@ -26,10 +27,20 @@ export function CameraRig() {
     const p = game.player;
     const aspect = size.width / Math.max(size.height, 1);
     const portrait = clamp((1.3 - aspect) / 0.8, 0, 1);
-    const speedFrac = clamp(p.speed / PLAYER.nitroSpeed, 0, 1);
+    const speedFrac = clamp(p.speed / game.capabilities.topSpeed, 0, 1);
 
     let follow: number;
-    if (phase === 'menu' || phase === 'garage') {
+    if (phase === 'garage') {
+      wasGarage.current = true;
+      cam.fov = 34;
+      // Fit the whole swept diameter. Reserve more vertical room on phones.
+      const distance = Math.max(10.45, 11.5 / aspect);
+      cam.position.set(0, 0.8 + distance * 0.23, distance);
+      cam.lookAt(0, 0.78 - distance * (aspect < 0.9 ? 0.025 : 0.051), 0);
+      cam.updateProjectionMatrix();
+      return;
+    }
+    if (phase === 'menu') {
       orbit.current += dt * MENU_CAMERA.orbitSpeed;
       const r = MENU_CAMERA.orbitRadius + portrait * MENU_CAMERA.portraitRadiusBonus;
       const a = Math.PI * 0.8 + Math.sin(orbit.current) * 0.9;
@@ -52,6 +63,12 @@ export function CameraRig() {
       }
     }
 
+    if (wasGarage.current) {
+      cam.position.copy(desired);
+      lookAt.current.copy(look);
+      cam.fov = CAMERA.fovBase;
+      wasGarage.current = false;
+    }
     const k = 1 - Math.exp(-follow * dt);
     cam.position.lerp(desired, k);
     lookAt.current.lerp(look, 1 - Math.exp(-8 * dt));

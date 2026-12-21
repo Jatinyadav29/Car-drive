@@ -30,7 +30,7 @@ const GAME_KEYS = new Set<string>([
 
 /** Elements that take typed text: game keys are ignored while one has focus. */
 const TEXT_ENTRY =
-  'textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"])';
+  'select, textarea, [contenteditable="true"], input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"])';
 
 /**
  * Merges keyboard, swipe/tap gestures and on-screen hold buttons into one

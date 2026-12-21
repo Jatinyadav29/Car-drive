@@ -126,6 +126,21 @@ describe('player', () => {
     expect(g.player.nitro).toBeLessThan(1);
   });
 
+  it('emits a shift event for an accepted manual gear change', () => {
+    const g = new Game(1);
+    g.start();
+    g.shiftMode = 'manual';
+    g.drivetrain.gear = 2;
+    g.drivetrain.shiftTimer = 0;
+    g.player.speed = 30;
+    const shifts: { from: number; to: number; direction: -1 | 1 }[] = [];
+    g.on((e) => {
+      if (e.type === 'shift') shifts.push({ from: e.from, to: e.to, direction: e.direction });
+    });
+    expect(g.requestShift(1)).toBe(true);
+    expect(shifts).toEqual([{ from: 2, to: 3, direction: 1 }]);
+  });
+
   it('snaps to the swiped lane', () => {
     const g = new Game(1);
     g.start();

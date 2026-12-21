@@ -10,6 +10,7 @@ const START_SCREEN_FONTS = ['700 1em Rajdhani', '600 1em Rajdhani', '400 1em Out
 
 export default function App() {
   const phase = useGameStore((s) => s.phase);
+  const reducedMotion = useGameStore((s) => s.settings.reducedMotion);
   const surface = useRef<HTMLDivElement>(null);
   const [mountScene, setMountScene] = useState(false);
   useGameWiring(surface);
@@ -36,7 +37,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`app phase-${phase}`} ref={surface}>
+    <div className={`app phase-${phase}`} data-reduced-motion={reducedMotion} ref={surface}>
       <div className="canvas-host">
         {mountScene && (
           <Suspense fallback={null}>

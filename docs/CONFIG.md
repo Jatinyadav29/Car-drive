@@ -1,6 +1,10 @@
 # Config reference
 
-Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from `src/config` (the `index.ts` re-exports every file); edit values in the file named in each section heading.
+Gameplay and rendering configuration lives in `src/config/`, one file per domain (ADR-010). Import from `src/config` (the `index.ts` re-exports every file); edit values in the file named in each section heading.
+
+## Interface theme
+
+`src/theme.css` defines the Midnight Luxury palette, type sizes, controls, panels and transition timing. Use the champagne accent for primary actions and selected states. Reserve blue for nitro and keyboard focus, green for vehicle health and red for damage. The interface reuses Rajdhani and Outfit. The in-game Reduced Motion setting turns off shared transitions and the game-over entrance animation.
 
 | File | Holds |
 |---|---|
@@ -17,7 +21,8 @@ Every tunable lives in `src/config/`, one file per domain (ADR-010). Import from
 | `audio.ts` | `AUDIO` |
 | `input.ts` | `CONTROLS` |
 | `storage.ts` | `STORAGE_KEYS` |
-| `cars.ts` | `CARS`, `getCar` (selectable cars, task 3.1) |
+| `cars.ts` | `ROSTER`, `STARTER`, `CARS`, `getCar` (model data, wheel positions, rear light offsets and credits) |
+| `profiles.ts` | `PROFILES` (driving parameters by roster ID) |
 
 Config files import only each other (`src/architecture.test.ts` checks this).
 
@@ -60,7 +65,7 @@ Config files import only each other (`src/architecture.test.ts` checks this).
 
 ## Handling (`HANDLING`, `handling.ts`, task 2.5)
 
-Read by `engine/handling.ts` and `engine/game.ts`. Per-car values will arrive with task 3.1; these defaults feed `CarCapabilities.lateralGrip` and `lateralResponseHigh`.
+Read by `engine/handling.ts` and `engine/game.ts`. Profiles override these Bentley defaults for each additional car. These defaults feed `CarCapabilities.lateralGrip` and `lateralResponseHigh`.
 
 | Key | Value | What it does | Safe range |
 |---|---|---|---|
@@ -245,9 +250,10 @@ These are visual-only, so any value is safe gameplay-wise. The ones with a cost:
 | Key | Value | What it does |
 |---|---|---|
 | `masterVolume` | 0.5 | Master gain (0–1). |
-| `engineBaseHz` / `engineHzPerKmh` / `engineNitroHz` | 38 / 0.55 / 38 | Engine pitch = base + km/h × rate (+ nitro). |
-| `engineFilterBaseHz` / `HzPerKmh` / `NitroHz` | 300 / 6 / 900 | Engine lowpass cutoff. |
+| `engineBaseHz` / `engineHzPerRpm` / `engineNitroHz` | 38 / 0.0125 / 38 | Engine pitch = base + RPM × rate (+ nitro). |
+| `engineFilterBaseHz` / `engineFilterRpmHz` / `NitroHz` | 300 / 1000 / 900 | Engine lowpass cutoff scales with RPM fraction. |
 | `engineMenu` / `engineDriving` / `engineNitroExtra` / `engineWrecked` | 0.08 / 0.16 / 0.06 / 0.05 | Engine loudness by state. |
+| `shiftGain` / `backfireGain` | 0.12 / 0.28 | Synthesized gear-change and high-RPM throttle-lift pops. |
 | `windGainMax` / `ambientGain` | 0.22 / 0.07 | Wind (scales with speed²) and ambience pad. |
 | `fadeSeconds` / `uiClickGain` | 0.06 / 0.06 | Parameter smoothing, UI click. |
 
@@ -266,5 +272,24 @@ Key bindings use `KeyboardEvent.code` arrays. `shiftUp` / `shiftDown` (X / Z, ta
 
 | Key | Value | Notes |
 |---|---|---|
+| `STORAGE_KEYS.garage` | `bnr.garage.v1` | Last selected roster ID and optional six-digit hex paint per car. |
 | `STORAGE_KEYS.best` / `settings` | `bnr.best.v2` / `bnr.settings.v2` | Bump the version if the shape changes incompatibly. `loadJSON` merges over the defaults, so adding fields is safe (`transmission`, 2.3, defaults to `'auto'` for older saves). |
 | `ASSETS.carModel` / `carModelBytes` | `/models/blue-train-v2.glb` / 2,015,948 | Byte count drives the load-progress bar. Rename the file whenever it changes (it is cached as immutable). |
+
+## Driving profiles (3.1)
+
+The starter retains the live M2 defaults. The other six entries in `src/config/profiles.ts` use model-specific settings. Speeds below are gameplay targets in km/h. The engine limits boost by gearing and drag, and a short nitro charge may expire before reaching the cap.
+
+| Car | Gears | Redline (rpm) | Throttle | Nitro cap |
+|---|---:|---:|---:|---:|
+| Bentley Blue Train | 6 | 6500 | 205 | 265 |
+| BMW M4 Competition | 8 | 7200 | 265 | 310 |
+| Audi RS7 Keyvany | 8 | 6600 | 275 | 315 |
+| Porsche 930 Turbo | 4 | 6600 | 235 | 270 |
+| Porsche 911 Carrera 4S | 8 | 7500 | 290 | 330 |
+| Lamborghini Revuelto | 8 | 9500 | 350 | 380 |
+| Mercedes-AMG GT3 | 6 | 8000 | 280 | 320 |
+
+These are arcade calibrations. The Audi uses the base RS7 as a reference, the Carrera uses the 992 generation, and the Revuelto uses one effective torque curve without a separate battery or motor simulation. The 1930 Bentley retains its fictional six-speed drivetrain. Ratios, shift points, drag, braking and steering are tuned for gameplay.
+
+Manufacturer references for torque and drivetrain choices include [BMW](https://www.press.bmwgroup.com/india/article/attachment/T0441579EN/615042), [Audi](https://uploads.audi-mediacenter.com/system/production/car_motorizations/1185/file_en/8e06a44da501d26d1aa26806c124c1e4b90d507f/eTD-Audi-RS7-Sportback-TFSI-441kW_240613.pdf), [Porsche 930](https://newsroom.porsche.com/en_US/products/porsche-klassik-magazine-guus-reinerink-taycan-turbo-23319.html), [Porsche 992](https://newsroom.porsche.com/en/2019/technology/porsche-911-carrera-type-992-powertrain-boxer-engine-16978.html), [Lamborghini](https://www.lamborghini.com/original/DAM/lamborghini/facelift_2019/model_detail/revuelto/2024/brochure/REVUELTO_DIGITAL_BROCHURE_EN_2024.pdf) and [Mercedes-AMG](https://www.mercedes-amg.com/en/mercedes-amg-gt3).

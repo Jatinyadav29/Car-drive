@@ -1,4 +1,4 @@
-import { ENGINE, GEARBOX, HANDLING, PLAYER, RESISTANCE } from '../config';
+import { PROFILES, STARTER, type DrivingProfile } from '../config';
 import { lateralLag } from './handling';
 import { clamp, lerp } from './math';
 import { terminalSpeed } from './resistance';
@@ -24,13 +24,14 @@ export interface CarCapabilities {
 }
 
 /**
- * The capabilities of the current (single) player car, read from `PLAYER`,
+ * The capabilities of the selected car, read from `PLAYER`,
  * `ENGINE`, `GEARBOX`, `RESISTANCE` and `HANDLING`. Top speed is the nitro target, or
  * lower if the car runs out of pull first: top gear at the rev limiter, or
  * where drive force with nitro falls to drag (2.4). Read at call time, so
  * dev-panel edits apply from the next run.
  */
-export function playerCapabilities(): CarCapabilities {
+export function playerCapabilities(profile: DrivingProfile = PROFILES[STARTER.id]): CarCapabilities {
+  const { player: PLAYER, engine: ENGINE, gearbox: GEARBOX, resistance: RESISTANCE, handling: HANDLING } = profile;
   return {
     topSpeed: Math.min(PLAYER.nitroSpeed, terminalSpeed(GEARBOX, ENGINE, RESISTANCE, ENGINE.nitroTorque)),
     lateralSpeedLow: PLAYER.lateralSpeedLow,

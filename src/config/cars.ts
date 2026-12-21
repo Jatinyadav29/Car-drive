@@ -41,11 +41,13 @@ export interface CarDef {
   modelBytes: number;
   triangles: number;
   size: { width: number; height: number; length: number };
+  /** Rear light overlay centre in metres, measured from centreline and ground. */
+  rearLamp: readonly [number, number];
   wheels: readonly CarWheel[];
   credit: CarCredit;
 }
 
-export const CARS: readonly CarDef[] = [
+export const CARS = [
   {
     id: 'bmw-m4',
     name: 'BMW M4 Competition',
@@ -53,6 +55,7 @@ export const CARS: readonly CarDef[] = [
     modelBytes: 2_578_476,
     triangles: 94_204,
     size: { width: 2.093, height: 1.338, length: 4.794 },
+    rearLamp: [0.59, 1.01],
     wheels: [
       { node: 'wheel_FL', front: true, left: true, position: [0.809, 0.344, 1.529], radius: 0.344 },
       { node: 'wheel_FR', front: true, left: false, position: [-0.81, 0.344, 1.556], radius: 0.344 },
@@ -75,6 +78,7 @@ export const CARS: readonly CarDef[] = [
     modelBytes: 426_124,
     triangles: 89_137,
     size: { width: 2.095, height: 1.328, length: 5.009 },
+    rearLamp: [0.59, 0.96],
     wheels: [
       { node: 'wheel_FL', front: true, left: true, position: [0.725, 0.382, 1.547], radius: 0.361 },
       { node: 'wheel_FR', front: true, left: false, position: [-0.799, 0.377, 1.497], radius: 0.36 },
@@ -97,6 +101,7 @@ export const CARS: readonly CarDef[] = [
     modelBytes: 4_904_560,
     triangles: 97_996,
     size: { width: 1.894, height: 1.552, length: 4.29 },
+    rearLamp: [0.6, 0.64],
     wheels: [
       { node: 'wheel_FL', front: true, left: true, position: [0.757, 0.314, 1.238], radius: 0.314 },
       { node: 'wheel_FR', front: true, left: false, position: [-0.757, 0.314, 1.218], radius: 0.314 },
@@ -119,6 +124,7 @@ export const CARS: readonly CarDef[] = [
     modelBytes: 720_016,
     triangles: 97_515,
     size: { width: 2.043, height: 1.201, length: 4.519 },
+    rearLamp: [0.58, 0.87],
     wheels: [
       { node: 'wheel_FL', front: true, left: true, position: [0.764, 0.339, 1.273], radius: 0.339 },
       { node: 'wheel_FR', front: true, left: false, position: [-0.772, 0.339, 1.197], radius: 0.339 },
@@ -141,6 +147,7 @@ export const CARS: readonly CarDef[] = [
     modelBytes: 2_194_104,
     triangles: 88_875,
     size: { width: 2.264, height: 1.103, length: 4.945 },
+    rearLamp: [0.65, 0.94],
     wheels: [
       { node: 'wheel_FL', front: true, left: true, position: [0.856, 0.333, 1.287], radius: 0.318 },
       { node: 'wheel_FR', front: true, left: false, position: [-0.863, 0.333, 1.287], radius: 0.318 },
@@ -163,6 +170,7 @@ export const CARS: readonly CarDef[] = [
     modelBytes: 4_925_820,
     triangles: 92_806,
     size: { width: 2.093, height: 1.197, length: 4.745 },
+    rearLamp: [0.63, 0.9],
     wheels: [
       { node: 'wheel_FL', front: true, left: true, position: [0.878, 0.347, 1.38], radius: 0.347 },
       { node: 'wheel_FR', front: true, left: false, position: [-0.878, 0.347, 1.38], radius: 0.347 },
@@ -178,6 +186,23 @@ export const CARS: readonly CarDef[] = [
       licenseUrl: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
     },
   },
-];
+] as const satisfies readonly CarDef[];
 
 export const getCar = (id: string): CarDef | undefined => CARS.find((c) => c.id === id);
+
+/** Starter uses the original meshopt loader until model switching lands. */
+export const STARTER = {
+  id: 'blue-train',
+  name: 'Bentley Blue Train',
+  credit: {
+    title: 'Vehicle "Blue Train" Bentley',
+    author: 'Anton Sereda',
+    authorUrl: 'https://sketchfab.com/antonsereda',
+    source: 'https://sketchfab.com/3d-models/vehicle-blue-train-bentley-dccbd60ca5954cc09040f0554d9212cc',
+    license: 'Sketchfab Standard',
+    licenseUrl: 'https://sketchfab.com/licenses',
+  },
+} as const;
+
+export const ROSTER = [STARTER, ...CARS] as const;
+export type CarId = (typeof ROSTER)[number]['id'];

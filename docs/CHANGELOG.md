@@ -4,6 +4,69 @@ Newest first. One section per milestone (or per notable task within one). Each e
 
 ## [Unreleased]
 
+### M4 task 4.5: mobile layout and touch controls
+- Adjusted compact portrait HUD sizing and moved touch controls clear of the lower instrument panel, including smaller phones.
+- Rebalanced landscape safe-area spacing and sized hold buttons and manual shift paddles for the short viewport.
+- Kept touch controls visually distinct, responsive while pressed and clearly focused for keyboard access.
+- Updated browser checks for garage-based car selection and Quick Play labels; full browser verification passes 64/64 checks, including portrait and landscape touch layouts.
+
+### M4 task 4.4: pause, results and settings screens
+- Refined the pause and game-over overlays with a shared glass panel, clear session headings, score emphasis and tighter result cards.
+- Grouped pause settings under a labelled session section and made the reduced-motion preference remove modal entrance animation immediately.
+
+### M4 task 4.3: in-run HUD
+- Restyled the score, best score, lives, actions, speedometer, tachometer, distance and nitro as a compact Midnight Luxury instrument panel.
+- Reduced motion now disables 3D speed streaks, screen speed lines and the hit flash. Near-miss and contact callouts remain readable and are removed on a timer without relying on animation events.
+
+### M4 task 4.2: mountain-highway main menu
+- Rebuilt the start screen around the approved AFTERSHIFT concept artwork, with a full-bleed moonlit mountain highway and a left-aligned Midnight Luxury menu rail.
+- Promoted Quick Play, surfaced the selected car and garage, and kept settings, credits and controls available in a compact layout.
+- Kept the animated 3D attract scene active behind the artwork and disabled entrance motion when reduced motion is enabled.
+- Updated browser-check labels for Quick Play.
+
+### M4 task 4.1: AFTERSHIFT identity
+- Renamed the game across the start screen, page metadata and app manifest.
+- Added Midnight Luxury tokens for typography, champagne accents, slate panels, control states and transitions. Shared controls and panels use the new palette with the existing font files.
+- Wired the in-game Motion setting into interface transitions.
+
+### M3 task 3.4: garage preferences
+- Added profile-based stat bars, seven paint presets, custom colour input and per-car factory reset.
+- Save the active car and each finish independently of scores and settings. Carry paint into gameplay and retain the GT3 livery.
+- Added tests for storage failures, material restoration, mobile paint selection and reloading the garage.
+
+### M3 task 3.3: garage showroom
+- Added a garage entry point, a studio turntable with lighting and clearcoat, drag rotation, and keyboard and touch car selection.
+- Keep the selected car when driving or returning to the menu. Pause rotation by default with reduced motion enabled.
+- Verify startup preloading before selecting other models in the garage.
+
+### M3 task 3.2: model selection
+- Added a start-screen picker for all seven cars. Each run uses the selected mesh, collision bounds, wheel rig and driving profile.
+- Added Draco support alongside Meshopt, disposal on swap, one-file preloading and browser checks for every model.
+
+### M3 task 3.1: seven driving profiles
+- Added profile-based drivetrains, drag, braking, steering, grip and body roll. The Bentley retains its existing M2 tuning.
+- Feed the active profile to the simulation, spawner, engine audio and tachometer. Reset the drivetrain on car changes.
+- Test each profile under load and against seeded traffic. Browser verification cycles through the physics profiles independently of the rendered car.
+
+### Verification in restricted shells
+- Added an optional local Playwright browser helper for macOS launch restrictions. Both paths run the same suite and close the preview server even on launch failure.
+- Isolate the Q/E check from unfinished autopilot moves and random collisions. Assert the requested direction within the original 700 ms window.
+
+### M3 task 3.0: personal portfolio roster and credits
+- Keep the Bentley as starter alongside all six optimised cars. Selection and handling follow in later tasks.
+- Link all seven sources, creators and licences from the start screen. Track Bentley permissions separately under H1.
+
+### M2 task 2.7: HUD tachometer and gear indicator
+- Replaced the temporary gear-only label with a live semantic RPM tachometer and a gear/mode indicator (`A1`–`A6` or `M1`–`M6`) in the speedo.
+- The tachometer tints red at redline/on the limiter and dims during a shift; RPM and gear are announced through accessible progress and label text.
+- HUD, camera FOV, motion blur, streaks and wind use `game.capabilities.topSpeed`, so custom or drag-limited cars retain the correct 0–100% speed scale.
+
+### M2 task 2.6: RPM, shift and backfire audio
+- Engine synthesis now follows the live drivetrain RPM instead of road speed, with the lowpass cutoff driven by RPM fraction and a nitro opening.
+- `Game` emits `shift` and `backfire` events; the audio engine synthesizes an up/downshift transient and a short exhaust pop on high-RPM throttle lift.
+- Added `AUDIO.engineHzPerRpm`, `engineFilterRpmHz`, `shiftGain` and `backfireGain` to the central audio config.
+- Added a unit test that manual gear changes emit the correct shift event.
+
 ### M2 task 2.5: speed-sensitive steering, grip and body motion
 - New framework-free `engine/handling.ts` and `config/handling.ts` (`HANDLING`) implement speed-scaled steering response, grip-limited sideways acceleration, tyre slip/recovery and damped suspension pitch/roll.
 - `Game` now exposes `player.vx`, `player.ay`, `player.slip` and `player.body`; hits seed slide/slip and body angular kicks. `Car.tsx` turns slip and lateral speed into visual yaw, while the real physics remains in the lateral state for lane taps and steering.

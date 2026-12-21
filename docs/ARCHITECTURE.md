@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the game **as it is in the repo today** (v2.0.0 plus M1, tasks 1.1–1.5, and M2 tasks 2.0–2.2). Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
+This document describes the game **as it is in the repo today** through task 3.4. Planned changes are marked *(planned, task x.y)* and tracked in [TODO.md](TODO.md).
 
 ## Core idea
 
@@ -60,6 +60,7 @@ src/
   state/phase.test.ts   Vitest: every allowed and denied transition, store phase actions
   scene/                react-three-fiber (lazy chunk)
     GameCanvas.tsx      <Canvas>, GameLoop, lighting, shader warm-up, PerfMonitor
+    carAssets.ts        Meshopt and Draco decoding, next-file preload and disposal
     Car.tsx             GLB load, orientation/normalisation, wheels, lights, body motion
     Traffic.tsx         instanced traffic and hazards (parts from vehicleParts.ts)
     Road.tsx            scrolling road texture, verges, rails, posts
@@ -75,7 +76,7 @@ src/
   ui/                   React DOM overlay
     ScreenRouter.tsx    phase → overlay (HUD, touch controls, screen) from routes.ts
     routes.ts           ROUTES table: one entry per phase
-    Garage.tsx          garage placeholder (Drive / Menu) until task 3.3
+    Garage.tsx          showroom navigation, pointer controls and Drive
     Hud.tsx             speed arc, score, distance, multiplier, lives, nitro (rAF DOM writes)
     Screens.tsx         StartScreen, PauseMenu, GameOver
     Settings.tsx        quality, camera, gearbox, reduced motion, mute
@@ -123,7 +124,7 @@ There are two phase types:
 ```mermaid
 stateDiagram-v2
     [*] --> menu : app load (attract mode behind StartScreen)
-    menu --> garage : toGarage (no menu button yet: task 3.3)
+    menu --> garage : Garage button
     garage --> menu : Menu / Esc
     garage --> playing : Drive / Enter (after sceneReady)
     menu --> playing : Drive / Enter (after sceneReady)
@@ -139,18 +140,18 @@ stateDiagram-v2
 | Phase | Simulation | Spawning | Scoring | Screen |
 |---|---|---|---|---|
 | `menu` | Attract mode: 70 km/h, slow weave, orbit camera | no | no | `StartScreen` |
-| `garage` | Same as `menu` (the engine is in `menu`) | no | no | `GarageScreen` (placeholder) |
+| `garage` | Same as `menu` (the engine is in `menu`) | no | no | `GarageScreen` |
 | `playing` | Full | yes | yes | `Hud` (+ `TouchControls` on touch) |
 | `paused` | Frozen (`step` returns early), canvas on demand | – | – | `Hud` + `PauseMenu` |
 | `over` | Coast to a stop, existing traffic keeps moving | no | no | `Hud` + `GameOver` |
 
-The planned flow is **menu → garage → playing → paused → game over**. The `garage` phase exists with a placeholder screen. The showroom scene and car picker come in tasks 3.3–3.4, along with a way into the garage from the start screen.
+Garage is optional. The same canvas and vehicle stay mounted. Showroom.tsx hides road scenery, adds the lit turntable, and rotates the platform marker and vehicle around a shared pivot. CameraRig frames the platform according to aspect ratio. Road materials are restored when the temporary clearcoat is disposed.
 
 **Screens:** `App.tsx` renders `<ScreenRouter phase={phase} />`. `ui/routes.ts` maps each phase to its screen, and to whether the HUD and the touch controls are shown (the "Screen" column above). Adding a phase means adding a row to `TRANSITIONS` and to `ROUTES`, and TypeScript fails until both have one.
 
 **Who changes the phase:**
 - UI actions call store actions (`startRun`, `toGarage`, `pause`, `resume`, `toMenu`), which only change store state, through `transition()`. `startRun` also bumps `runId`, so a restart from `paused` is told apart from a resume.
-- `app/wiring.ts` subscribes to the store and applies each change to the engine (`runId` changed → `game.start()`, `paused` → `game.pause()`, `paused → playing` → `game.resume()`, `menu` (except from `garage`) → `game.toMenu()`, `garage` → nothing). It also copies `settings.transmission` into `game.shiftMode` on wiring and on every store change. zustand notifies synchronously, so the engine has switched before React renders the new phase.
+- `app/wiring.ts` subscribes to the store and applies each change to the engine (`runId` changed → `game.startCar(s.selectedCar)`, `paused` → `game.pause()`, `paused → playing` → `game.resume()`, `menu` (except from `garage`) → `game.toMenu()`, `garage` → nothing). It also copies `settings.transmission` into `game.shiftMode` on wiring and on every store change. zustand notifies synchronously, so the engine has switched before React renders the new phase.
 - The engine ends a run by itself (`hit` → `phase = 'over'` → emits `gameOver`). The wiring calls `finishRun(game.stats)`, which saves the best record and sets `phase: 'over'`.
 - `src/app/wiring.test.ts` covers each of these with a fresh `Game`.
 
@@ -163,7 +164,7 @@ The car uses an arcade, target-speed model, not force-based physics (ADR-002). T
 - **Body attitude (2.5):** `stepBody()` applies damped-spring pitch and roll targets from forward and sideways acceleration. Hit knockback seeds slip and adds pitch/roll angular kicks; `scene/Car.tsx` applies the body attitude and a tail yaw/slip yaw without changing the rigid x-position model.
 - **Limits:** x is clamped to the road edge (minus the car's half-width and `edgeMargin`).
 - **Nitro:** needs 8% charge to start, drains 32%/s, regenerates 4.5%/s, and is refilled by near misses and close passes.
-- **Visuals** (`scene/Car.tsx`): the GLB is auto-oriented from the wheel bones and normalised to 2.1 m wide. Front bones steer, all wheels spin, and the body pitches and rolls with acceleration and lateral speed. Headlight spotlights, brake lamps (brighter when braking), a nitro flame and a blob shadow complete it. The measured footprint is sent back with `game.setCarSize()`.
+- **Visuals** (`scene/Car.tsx`): the Bentley GLB is auto-oriented from the wheel bones and normalised to 2.1 m wide. Front bones steer, all wheels spin, and the body pitches and rolls with acceleration and lateral speed. Headlight spotlights, brake lamps (brighter when braking), a nitro flame and a blob shadow complete it. The measured footprint is sent back with `game.setCarSize()`.
 
 ### Engine and gearbox (M2)
 
@@ -176,6 +177,21 @@ The target-speed model stays as the driver's intent. Since task 2.2 the accelera
 - **Auto mode:** the shift points move with demand, from `cruiseUpshiftRpm`/`cruiseDownshiftRpm` (3000/1500) to `upshiftRpm`/`downshiftRpm` (6300/4000). Upshifts go one gear at a time. Downshifts (a kickdown, or the speed loss after a hit) jump straight to the highest gear at or above the downshift point. A test checks that no ratio step can cause shift hunting.
 - **Manual mode (2.3):** `game.shiftMode` is the driver's choice, applied to `drivetrain.mode` only while `playing`; `menu` and `over` force auto. Z / X and the touch −/+ buttons emit the `shiftDown` / `shiftUp` input actions, which call `game.requestShift(±1)` → `manualShift()`. That refuses a downshift past `limiterRpm` and otherwise uses `shiftTo()`. A request made mid-shift is queued (one deep) and made when the clutch closes. Nitro is crank torque, so the limiter cuts it with the fuel and boosting can't exceed a gear's top speed (2.4; in 2.3 this was a special case).
 - **Top speed:** `playerCapabilities().topSpeed` is `min(nitroSpeed, terminalSpeed)`. `terminalSpeed()` is the fastest the car goes flat out in top gear with nitro: where drive force falls to the road load, or top gear at the limiter (270 km/h) if that comes first, as it does for the default car. So the spawner's gaps (ADR-008) always cover the fastest the car can go. The caps are a ceiling: a profile with a higher `topSpeed` than the physics allows tops out where its physics does.
+- **HUD tachometer (2.7):** `Hud.tsx` writes the live drivetrain RPM to a semantic `<progress>` tachometer and keeps the automatic or manual gear indicator in sync. Redline and limiter states are CSS states, while the shift state dims the indicator. HUD, camera, blur, streak and wind speed fractions divide by `game.capabilities.topSpeed`, not the legacy nitro target.
+
+### Driving profiles (3.1)
+
+The values above describe the default Bentley. `Game.startCar(id)` applies the corresponding entry in `PROFILES`. Changing IDs creates a fresh drivetrain at the attract speed so a gear from the previous car cannot leak into a shorter gearbox. Regular restarts retain the active profile. The engine and traffic use the same derived capabilities. The tachometer and sound read the active engine limits. Rendering and measured collision bounds remain with the scene.
+
+### Model swapping (3.2)
+
+The menu and garage pickers update `selectedCar` and save it alongside per-car paint preferences. A keyed Car instance loads the chosen GLB, updates collision bounds and compiles its shaders before enabling Drive. Starting a run passes the same ID to `game.startCar`. The Bentley uses Meshopt and its original bones. Six Draco assets use a single half-turn at the root to align +Z with road direction −Z. Each wheel spins on local X using its own radius. Front wheels steer around Y.
+
+The loader prefetches only the next compressed GLB, wrapping back to the Bentley. Replaced and late-arriving models release geometry, materials, textures, bitmaps and skeletons. Only the current request can update progress or enable Drive.
+
+### Garage preferences (3.4)
+
+The store reads the selected ID and paint overrides from `bnr.garage.v1`. Unknown IDs and invalid hex codes are ignored. GarageOptions reads live profile values for the bars. CarRig reapplies the active finish on model, colour or phase changes. Temporary materials share the original textures. Bentley and Mercedes use a shader mask for their baked base colours so markings remain visible. Original clears the selected override and restores factory paint.
 
 ## Spawning
 
@@ -251,7 +267,7 @@ flowchart LR
   Store[state/store.ts<br/>zustand]
 
   subgraph Scene["src/scene (lazy chunk)"]
-    Canvas[GameCanvas<br/>GameLoop · Warmup · PerfMonitor]
+    Canvas[GameCanvas<br/>GameLoop · PerfMonitor]
     Car[Car.tsx]
     TrafficView[Traffic.tsx + vehicleParts]
     World[Road · Streetlights · Trees · Sky]

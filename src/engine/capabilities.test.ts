@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kmh, PLAYER, ROAD, TRAFFIC } from '../config';
+import { kmh, PLAYER, ROAD, TRAFFIC, PROFILES as cars, ROSTER } from '../config';
 import {
   laneShiftDistance,
   lateralSpeedAt,
@@ -116,10 +116,14 @@ describe('car capabilities', () => {
 });
 
 describe('spawner fairness per car (ADR-008)', () => {
-  for (const [name, caps] of Object.entries(PROFILES)) {
+  const cases = [
+    ...Object.entries(PROFILES).map(([name, caps]) => ({ name, caps, start: (g: Game) => g.start(caps) })),
+    ...ROSTER.map(({ id }) => ({ name: id, caps: playerCapabilities(cars[id]), start: (g: Game) => g.startCar(id) })),
+  ];
+  for (const { name, caps, start } of cases) {
     it(`${name}: leaves room to reach every moved free lane at top speed`, () => {
       const g = new Game(3);
-      g.start(caps);
+      start(g);
       const rows = recordRows(g);
       const rng = createRng(5);
       let input = idle;
@@ -139,7 +143,7 @@ describe('spawner fairness per car (ADR-008)', () => {
     it(`${name}: never blocks every lane in front of the player`, () => {
       for (let seed = 1; seed <= 6; seed++) {
         const g = new Game(seed);
-        g.start(caps);
+        start(g);
         const rng = createRng(seed * 13);
         let input = idle;
         // 4 minutes covers the whole difficulty ramp (every feature unlocked).

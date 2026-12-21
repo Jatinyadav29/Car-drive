@@ -75,4 +75,6 @@ export type GameEvent =
   | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; side: -1 | 1 }
   | { type: 'hit'; livesLeft: number }
   | { type: 'comboEnd'; combo: number }
+  | { type: 'shift'; from: number; to: number; direction: -1 | 1 }
+  | { type: 'backfire' }
   | { type: 'gameOver' };

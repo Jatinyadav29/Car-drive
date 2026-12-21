@@ -21,7 +21,7 @@ export function wireEngineToStore(game: Game, store: GameStore): () => void {
     // The gearbox setting can change mid-run (pause → settings); it applies on the next step.
     game.shiftMode = s.settings.transmission;
     if (s.runId !== prev.runId) {
-      game.start();
+      game.startCar(s.selectedCar);
       return;
     }
     if (s.phase === prev.phase) return;

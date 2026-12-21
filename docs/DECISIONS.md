@@ -65,7 +65,7 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 **Status:** Accepted (task 2.0). The two-way term is still open (5.2).
 **Context:**
 - `traffic.ts` sizes row gaps from `PLAYER.nitroSpeed` and `PLAYER.lateralSpeedHigh`.
-- With gears, per-car stats (3 cars), upgrades (6.6) and two-way traffic (5.2), these stop being constants.
+- With gears, per-car stats (7 cars), upgrades (6.6) and two-way traffic (5.2), these stop being constants.
 **Decision (proposed):**
 - Pass a `CarCapabilities { topSpeed, lateralSpeed }` into `Traffic` at run start.
 - Two-way traffic gets its own closing-speed term.
@@ -75,19 +75,12 @@ These are short ADR-style records. **Status** is Accepted, Superseded or Propose
 - The player physics reads the same object (`Game.start(caps)`), so the car can't be faster than the spawner assumes. `PLAYER` stays the source for the default car until 3.1.
 - There are no per-car stats or difficulty presets yet, so the tests use 4 capability profiles across the whole difficulty ramp. Rerun them with the real cars (3.1) and presets (5.1).
 
-## ADR-009: Car assets and licensing (Proposed)
-**Status:** Proposed (blocks 3.1–3.2)
-**Context:**
-- There is only one car model (Sketchfab, Anton Sereda). Its licence has not been confirmed for modification and redistribution.
-- M3 needs 3 cars.
-- The game also uses the "Bentley" name, a real brand.
-**Options:**
-- (a) Source 2 more CC-BY/CC0 models, ideally unbranded classic cars.
-- (b) Build stylized procedural cars.
-- (c) Re-skin the one model.
-- Separately, consider an unbranded title before a public release.
-**Decision:** Pending your choice.
-**Update (task 3.0):** six free Sketchfab cars were added and optimised (`docs/CREDITS.md`). Their licences: four are NonCommercial, as CC BY-NC (BMW M4, Audi RS7, Lamborghini Revuelto) or CC BY-NC-SA (Mercedes-AMG GT3). One is CC BY-SA (Porsche 911 Carrera 4S) and one CC BY (Porsche 930 Turbo). All are real brands, and the GT3 carries Red Bull and sponsor livery. They're fine for a non-commercial project with attribution. A commercial release would need the NC cars replaced, and generic names or liveries should be considered either way.
+## ADR-009: Car assets and licensing
+**Status:** Accepted for a personal, non-commercial portfolio project (3.0).
+
+The Bentley Blue Train remains the starter. Include all six optimised cars listed in CREDITS.md. All seven will be available immediately when selection lands. Use real specifications as a starting point for arcade-friendly handling.
+
+The credits dialog lists each model, creator, source and licence. The Bentley file identifies Sketchfab Standard. Evidence of permission to modify or redistribute it remains unresolved (H1). Revisit permissions, attribution, ShareAlike terms and brand use before any public release.
 
 ## ADR-010: Config split by domain (task 1.2)
 **Status:** Accepted (task 1.2)

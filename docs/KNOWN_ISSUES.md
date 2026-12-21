@@ -1,6 +1,6 @@
 # Known issues
 
-**State:** v2.0.0 plus M1 (tasks 1.1–1.5) and M2 tasks 2.0–2.3. Tests (83/83), lint, typecheck and build pass, and the last `npm run verify` runs passed 43/43 checks (3 runs in a row).
+**State:** M4.3 implementation. `npm run build` passes; browser verification has not been run for this milestone.
 The issues from the original live build are listed in [REVERSE_ENGINEERING.md](../REVERSE_ENGINEERING.md) §4, and most were fixed in v2.0 (see [CHANGELOG.md](CHANGELOG.md)).
 
 **Severity:**
@@ -19,7 +19,7 @@ None known.
 
 | # | Area | Issue | Evidence | Fix in |
 |---|---|---|---|---|
-| H1 | Legal | The car model's licence is not confirmed for modification and public redistribution, and the game uses a real brand name ("Bentley"). The six new cars are licensed (CREDITS.md), but four are NonCommercial, two are ShareAlike, all are real brands, and the game has no credits screen yet. | README credits, ADR-009, CREDITS.md | 3.0 / 7.3 |
+| H1 | Legal | Bentley metadata names Sketchfab Standard. Verify the grant for modification and redistribution before public release. Review brand use and the six additional models (four NonCommercial, two ShareAlike). | ADR-009, CREDITS.md | 7.3 |
 | H2 | Perf / mobile | Mobile Lighthouse performance is **75** (TBT about 1,050 ms). The lazy 3D chunk is 1.09 MB raw / 290 KB gzip and is parsed on the main thread. | `docs/after/lighthouse-mobile.json` | 7.1 |
 | H3 | Perf | Mobile numbers come from desktop Chromium with mobile emulation, **not a real phone**. 60 FPS on mid-range Android or iOS is unverified. | `scripts/verify.mjs` | 7.1 |
 
@@ -28,11 +28,10 @@ None known.
 | # | Area | Issue | Evidence | Fix in |
 |---|---|---|---|---|
 | M1 | Perf | Frames of **83–150 ms** in the menu right after a quality-tier switch (the canvas and composer are rebuilt and shaders recompile). The same thing could happen mid-run when Auto downgrades. | `results.json` `tier_*_long` | 7.1 |
-| M2 | A11y | "Reduced motion" turns off camera shake, the FOV kick and the radial blur, but **not** the speed streaks, the HUD speed lines or the red hit flash. The README says streaks are disabled. | `CameraRig.tsx`, `Effects.tsx`, `SpeedStreaks.tsx`, `Hud.tsx` | 4.3 |
 | M3 | Determinism | The simulation uses a variable `dt`, so a run can't be reproduced from a seed and inputs. This blocks ghost runs and replays. | ADR-007 | before 6.4 |
 | M6 | Content | There is only one player car and low-poly box traffic. | – | M3 |
 | M7 | Testing | No tests cover the UI components, input gestures or audio (the store's phase actions are covered since 1.3). CI runs lint, the unit tests and the build, but not the browser checks (`verify.mjs`): GitHub runners have no GPU. | `ci.yml` | 7.1 / 7.2 |
-| M8 | Content | The six optimised cars aren't drivable yet. `Car.tsx` loads only the meshopt Bentley (no DRACOLoader), finds wheels by bone name, and turns the model to face −Z. The new cars face +Z and use `wheel_*` nodes. A few small caliper parts may spin with the wheels, and the Audi's source wheels sit slightly asymmetrically. | `Car.tsx`, `config/cars.ts` | 3.2 |
+| M8 | Content | A few small caliper parts may spin with the wheels, and the Audi's source wheels sit slightly asymmetrically. | `Car.tsx`, `config/cars.ts` | 3.2 |
 
 ## Low
 
