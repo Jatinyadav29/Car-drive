@@ -1,5 +1,7 @@
 import type { Game } from '../engine/game';
 import type { useGameStore } from '../state/store';
+import { encodeInputBytes } from '../engine/ghost';
+import { capabilitiesFor } from '../engine/capabilities';
 
 type GameStore = typeof useGameStore;
 
@@ -22,6 +24,7 @@ export function wireEngineToStore(game: Game, store: GameStore): () => void {
     game.shiftMode = s.settings.transmission;
     if (s.runId !== prev.runId) {
       game.startCar(s.selectedCar);
+      game.start(s.settings.difficulty, s.settings.mode, s.settings.weather, capabilitiesFor(s.upgrades, game.profile));
       return;
     }
     if (s.phase === prev.phase) return;
@@ -32,7 +35,21 @@ export function wireEngineToStore(game: Game, store: GameStore): () => void {
   });
 
   const offGame = game.on((event) => {
-    if (event.type === 'gameOver') store.getState().finishRun(game.stats);
+    if (event.type === 'gameOver') {
+      const state = store.getState();
+      store.getState().finishRun(game.stats, {
+        seed: game.seed,
+        car: state.selectedCar,
+        preset: state.settings.difficulty,
+        mode: state.settings.mode,
+        weather: state.settings.weather,
+        upgrades: state.upgrades,
+        halfWidth: game.player.halfWidth,
+        halfLength: game.player.halfLength,
+        score: game.stats.score,
+        inputs: encodeInputBytes(game.inputLog.snapshot()),
+      });
+    }
   });
 
   return () => {

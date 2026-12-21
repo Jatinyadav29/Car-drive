@@ -4,10 +4,14 @@ import * as THREE from 'three';
 import { showroomPaint } from './showroomPaint';
 import { disposeCar, loadCar, preloadNext } from './carAssets';
 import { type CarId, getCar, CAR_VISUAL, WORLD } from '../config';
-import { game } from '../engine/game';
+import { Game, game } from '../engine/game';
 import { clamp, damp } from '../engine/math';
 import { useGameStore } from '../state/store';
 import { createRadialTexture } from './textures';
+import { decodeInputBytes, type GhostRecord } from '../engine/ghost';
+import { InputLog } from '../engine/inputLog';
+import { capabilitiesFor } from '../engine/capabilities';
+import { PERFORMANCE } from '../config';
 
 interface Wheel {
   bone: THREE.Object3D;
@@ -163,6 +167,42 @@ export function Car({ id }: { id: CarId }) {
     };
   }, [id]);
   return model ? <CarRig model={model} id={id} /> : null;
+}
+
+export function GhostPlayback() {
+  const record = useGameStore((s) => s.ghost);
+  const playback = useRef<{ record: GhostRecord; sim: Game; inputs: InputLog } | null>(null);
+  useEffect(() => {
+    if (!record) { playback.current = null; return; }
+    const bytes = decodeInputBytes(record.inputs);
+    if (!bytes?.length) { playback.current = null; return; }
+    const sim = new Game(record.seed);
+    if (record.car) sim.startCar(record.car);
+    sim.start(record.preset, record.mode, record.weather, capabilitiesFor(record.upgrades, sim.profile));
+    playback.current = { record, sim, inputs: InputLog.fromSnapshot(bytes) };
+  }, [record]);
+  const rig = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const run = playback.current;
+    if (!run || !rig.current) return;
+    while (run.sim.runTick < game.runTick) {
+      const frame = run.inputs.at(run.sim.runTick);
+      if (!frame) break;
+      run.sim.step(PERFORMANCE.simulationStep, frame);
+    }
+    rig.current.position.x = run.sim.player.x;
+    rig.current.visible = game.phase === 'playing';
+  });
+  return <group ref={rig} position={[0, 0.03, 0]}>
+    <mesh>
+      <boxGeometry args={[1.9, 0.55, 4.3]} />
+      <meshBasicMaterial color="#8ce8ff" transparent opacity={0.32} depthWrite={false} />
+    </mesh>
+    <mesh position={[0, 0.42, -0.05]}>
+      <boxGeometry args={[1.45, 0.42, 1.8]} />
+      <meshBasicMaterial color="#a6f0ff" transparent opacity={0.2} depthWrite={false} />
+    </mesh>
+  </group>;
 }
 
 function CarRig({ model, id }: { model: Model; id: CarId }) {

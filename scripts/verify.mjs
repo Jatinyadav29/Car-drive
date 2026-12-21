@@ -149,6 +149,14 @@ try {
     const t0 = Date.now();
     await page.goto(URL);
     await waitReady(page);
+    await page.getByRole('radiogroup', { name: 'Difficulty' }).getByRole('radio', { name: 'Hard' }).click();
+    const selectedDifficulty = await G(page, () => JSON.parse(localStorage.getItem('bnr.settings.v2') || '{}').difficulty);
+    check('difficulty selection persists', selectedDifficulty === 'hard', selectedDifficulty);
+    await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Time' }).click();
+    const selectedMode = await G(page, () => JSON.parse(localStorage.getItem('bnr.settings.v2') || '{}').mode);
+    check('game mode selection persists', selectedMode === 'timeAttack', selectedMode);
+    await page.getByRole('radiogroup', { name: 'Difficulty' }).getByRole('radio', { name: 'Normal' }).click();
+    await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Endless' }).click();
     results.perf.loadToPlayableMs = Date.now() - t0;
     check('loads and enables Quick Play', true, `${results.perf.loadToPlayableMs} ms`);
     await page.waitForTimeout(1200);
@@ -333,29 +341,24 @@ try {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     // Crash out: drive straight into traffic until the run ends
-    const tCrash = Date.now();
+    await G(page, () => {
+      const g = window.__game;
+      g.player.damage = 95;
+      g.player.invuln = 0;
+      const o = g.obstacles.find((item) => !item.active);
+      if (o) Object.assign(o, { active: true, kind: 'barrier', moving: false, x: g.player.x, z: -0.1, speed: 0, halfWidth: 1.1, halfLength: 1, passed: false, hit: false, lane: g.nearestLane(g.player.x) });
+    });
     await page.keyboard.down('KeyW');
-    while (Date.now() - tCrash < 60000) {
-      const s = await state(page);
-      if (s.phase === 'over') break;
-      // Steer toward the nearest obstacle ahead
-      await G(page, () => {
-        const g = window.__game;
-        let target = null;
-        for (const o of g.obstacles) if (o.active && o.z < -5 && o.z > -60 && (!target || o.z > target.z)) target = o;
-        if (target) g.laneTarget = target.lane;
-      });
-      await page.waitForTimeout(80);
-    }
+    await page.waitForTimeout(150);
     await page.keyboard.up('KeyW');
     await page.waitForTimeout(1600);
     const overText = await page.evaluate(() => document.querySelector('.game-over')?.innerText ?? '');
     await page.screenshot({ path: `${OUT}/08-game-over.png` });
-    check('three hits end the run with a results screen', /Run over/i.test(overText) && /Top speed/i.test(overText), overText.replace(/\n+/g, ' | ').slice(0, 140));
+    check('damage ends the run with a results screen', /Run over/i.test(overText) && /Top speed/i.test(overText), overText.replace(/\n+/g, ' | ').slice(0, 140));
     const topSpeedShown = /(\d+) km\/h/.exec(overText)?.[1];
     check('game over shows the real top speed (old bug: always 0)', +topSpeedShown > 100, `${topSpeedShown} km/h`);
-    const best = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.best.v2') || '{}'));
-    check('high score saved to localStorage', best.score > 0, JSON.stringify(best));
+    const best = await page.evaluate(() => JSON.parse(localStorage.getItem('bnr.best.v3') || '{}'));
+    check('high score saved per difficulty to localStorage', best.normal?.score > 0, JSON.stringify(best));
 
     await page.keyboard.press('KeyR');
     await page.waitForTimeout(300);
@@ -372,7 +375,7 @@ try {
     for (let i = 0; i < 5; i++) {
       await G(page, () => document.querySelector('button.primary.big')?.click());
       await page.waitForTimeout(150);
-      await G(page, () => { window.__game.player.lives = 1; window.__game.player.invuln = 0; });
+      await G(page, () => { window.__game.player.damage = 98; window.__game.player.invuln = 0; });
       await page.keyboard.press('Escape');
       await page.click('button:has-text("Menu")');
       await page.waitForTimeout(150);

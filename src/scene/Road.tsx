@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ROAD_HALF_WIDTH, ROAD_TEXTURE, SCENERY, WORLD } from '../config';
 import { game } from '../engine/game';
+import { useGameStore } from '../state/store';
 import { scrollZ, WORLD_CENTER_Z, WORLD_SPAN } from './scroll';
 import { createGroundTexture, createRoadTexture } from './textures';
 
@@ -13,6 +14,7 @@ const tmp = new THREE.Object3D();
 /** Road surface, verges, guard rails and posts. Five draw calls in total. */
 export function Road() {
   const gl = useThree((s) => s.gl);
+  const wet = useGameStore((s) => s.settings.weather === 'rain');
   const roadTex = useMemo(() => {
     const t = createRoadTexture(gl.capabilities.getMaxAnisotropy());
     t.repeat.set(1, WORLD_SPAN / ROAD_TEXTURE.tileLength);
@@ -57,7 +59,12 @@ export function Road() {
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, WORLD_CENTER_Z]} receiveShadow>
         <planeGeometry args={[ROAD_HALF_WIDTH * 2, WORLD_SPAN]} />
-        <meshStandardMaterial map={roadTex} roughness={0.62} metalness={0.15} envMapIntensity={0.4} />
+        <meshStandardMaterial
+          map={roadTex}
+          roughness={wet ? 0.16 : 0.62}
+          metalness={wet ? 0.42 : 0.15}
+          envMapIntensity={wet ? 1.25 : 0.4}
+        />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.03, WORLD_CENTER_Z]}>
         <planeGeometry args={[GROUND_WIDTH, WORLD_SPAN]} />

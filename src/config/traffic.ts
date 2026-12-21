@@ -1,6 +1,6 @@
 /** Obstacle kinds, sizes and spawn weights, and the traffic / lane-change tunables. */
 
-export type ObstacleKind = 'sedan' | 'coupe' | 'truck' | 'cone' | 'barrier';
+export type ObstacleKind = 'sedan' | 'coupe' | 'truck' | 'cone' | 'barrier' | 'coin';
 
 export interface ObstacleSpec {
   halfWidth: number;
@@ -16,6 +16,7 @@ export const OBSTACLES: Record<ObstacleKind, ObstacleSpec> = {
   truck: { halfWidth: 1.2, halfLength: 4.6, moving: true, weight: 2 },
   cone: { halfWidth: 0.32, halfLength: 0.32, moving: false, weight: 4 },
   barrier: { halfWidth: 1.05, halfLength: 0.3, moving: false, weight: 3 },
+  coin: { halfWidth: 0.42, halfLength: 0.12, moving: false, weight: 0 },
 };
 
 export const TRAFFIC = {

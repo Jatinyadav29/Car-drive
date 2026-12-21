@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import menuArt from '../../generated_images/aftershift-mountain-menu.webp';
 import { ROSTER, STARTER } from '../config/cars';
 import { useGameStore } from '../state/store';
@@ -6,6 +6,7 @@ import { formatKm, formatKmh, formatScore } from './format';
 import { useIsTouch } from './hooks';
 import { HomeIcon, PlayIcon, RestartIcon } from './icons';
 import { Settings } from './Settings';
+import { CrashReplay } from './CrashReplay';
 
 function Controls() {
   const touch = useIsTouch();
@@ -154,7 +155,8 @@ export function PauseMenu() {
 }
 
 export function GameOver() {
-  const { lastRun, newBest, best, startRun, toMenu, settings } = useGameStore();
+  const { lastRun, newBest, best, startRun, toMenu, settings, crashReplay } = useGameStore();
+  const [showReplay, setShowReplay] = useState(false);
   const again = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // Wait for the card's entrance animation before taking focus.
@@ -192,7 +194,9 @@ export function GameOver() {
             <dt>Best combo</dt>
             <dd>{lastRun.bestCombo}</dd>
           </div>
+          <div><dt>Coins</dt><dd>{lastRun.coins ?? 0}</dd></div>
         </dl>
+        {crashReplay && <button type="button" onClick={() => setShowReplay(true)}>Crash replay</button>}
         <div className="button-row">
           <button ref={again} type="button" className="primary" onClick={startRun}>
             <RestartIcon /> Drive again
@@ -203,6 +207,7 @@ export function GameOver() {
         </div>
         <small className="hint">Enter or R to restart</small>
       </div>
+      {showReplay && crashReplay && <CrashReplay record={crashReplay} onClose={() => setShowReplay(false)} />}
     </div>
   );
 }

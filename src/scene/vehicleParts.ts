@@ -17,7 +17,8 @@ export type PartMaterial =
   | 'cone'
   | 'white'
   | 'barrier'
-  | 'amber';
+  | 'amber'
+  | 'coin';
 
 export type PartShape =
   | { type: 'box'; size: [number, number, number] }
@@ -85,4 +86,5 @@ export const PARTS: PartDef[] = [
   { kind: 'barrier', shape: { type: 'box', size: [1.95, 0.12, 0.19] }, material: 'white', offsets: [[0, 0.82, 0]] },
   { kind: 'barrier', shape: { type: 'box', size: [0.08, 0.66, 0.36] }, material: 'dark', offsets: mirrorX(0.85, 0.33, 0) },
   { kind: 'barrier', shape: { type: 'sphere', radius: 0.11 }, material: 'amber', offsets: mirrorX(0.8, 1.14, 0) },
+  { kind: 'coin', shape: { type: 'cylinder', radius: 0.38, height: 0.1 }, material: 'coin', offsets: [[0, 0.72, 0]] },
 ];

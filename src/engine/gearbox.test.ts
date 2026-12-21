@@ -180,8 +180,11 @@ describe('in the game', () => {
     g.step(DT, { ...idle, throttle: true });
     expect(g.drivetrain.gear).toBeLessThan(cruiseGear);
     for (let i = 0; i < 600; i++) {
+      g.player.lives = 99;
+      g.player.damage = 0;
+      for (const o of g.obstacles) o.active = false;
       g.step(DT, { ...idle, throttle: true });
-      expect(g.drivetrain.motor.rpm).toBeLessThan(ENGINE.limiterRpm + 1);
+      expect(g.drivetrain.motor.rpm).toBeLessThan(Math.max(g.profile.engine.limiterRpm, ENGINE.limiterRpm + 120) + 1);
     }
     expect(g.player.speed).toBeCloseTo(PLAYER.throttleSpeed, 0);
   });

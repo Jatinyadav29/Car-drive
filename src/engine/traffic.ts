@@ -102,7 +102,7 @@ export class Traffic {
 
     // Row spacing is measured in the frame of what the section spawns:
     // moving traffic closes in at (player - flow), parked hazards at player speed.
-    const frameSpeed = this.section === 'traffic' ? params.flowSpeed : 0;
+    const frameSpeed = this.section === 'traffic' ? (params.twoWay ? -params.flowSpeed : params.flowSpeed) : 0;
     const closing = (playerSpeed - frameSpeed) * dt;
     this.cursor += closing;
     this.lastRowZ += closing;
@@ -163,6 +163,10 @@ export class Traffic {
       if (this.section === 'traffic') this.spawnVehicle(lane, z, params);
       else this.spawnHazard(lane, z);
     }
+    if (this.rng.chance(0.45)) {
+      const coin = this.allocate();
+      if (coin) this.place(coin, 'coin', free, z - this.rng.range(5, 14), 0);
+    }
 
     this.lastFreeLane = free;
     this.lastRowZ = z;
@@ -197,7 +201,8 @@ export class Traffic {
     if (!o) return;
     const kinds = params.trucks ? MOVING_KINDS : MOVING_KINDS.filter((k) => k !== 'truck');
     const kind = this.weightedPick(kinds);
-    this.place(o, kind, lane, z + this.rng.range(-1.5, 1.5), params.flowSpeed);
+    const oncoming = params.twoWay && this.rng.chance(0.34);
+    this.place(o, kind, lane, z + this.rng.range(-1.5, 1.5), oncoming ? -params.flowSpeed : params.flowSpeed);
     if (params.laneChangers && kind !== 'truck' && this.rng.chance(params.laneChangeChance)) {
       o.laneChange = 'armed';
     }

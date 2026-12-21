@@ -1,5 +1,5 @@
 import { createRef, useEffect, useState } from 'react';
-import { LIVES, SCORING } from '../config';
+import { DAMAGE, SCORING } from '../config';
 import { game } from '../engine/game';
 import { clamp } from '../engine/math';
 import { useGameStore } from '../state/store';
@@ -29,7 +29,7 @@ export function Hud() {
     dist: createRef<HTMLSpanElement>(),
     nitro: createRef<HTMLElement>(),
     nitroWrap: createRef<HTMLDivElement>(),
-    lives: createRef<HTMLDivElement>(),
+    damage: createRef<HTMLDivElement>(),
     flash: createRef<HTMLDivElement>(),
     popups: createRef<HTMLDivElement>(),
     speedlines: createRef<HTMLDivElement>(),
@@ -40,7 +40,7 @@ export function Hud() {
 
   useEffect(() => {
     let raf = 0;
-    const last = { score: '', speed: '', dist: '', lives: -1, mult: '', gear: '' };
+    const last = { score: '', speed: '', dist: '', damage: -1, mult: '', gear: '' };
     const tick = () => {
       raf = requestAnimationFrame(tick);
       const p = game.player;
@@ -88,12 +88,13 @@ export function Hud() {
       if (refs.comboBar.current) {
         refs.comboBar.current.style.transform = `scaleX(${game.combo > 0 ? game.comboTimer / SCORING.comboWindow : 0})`;
       }
-      if (p.lives !== last.lives && refs.lives.current) {
-        last.lives = p.lives;
-        refs.lives.current.querySelectorAll('i').forEach((el, i) => el.classList.toggle('lost', i >= p.lives));
-        refs.lives.current.setAttribute('aria-label', `${p.lives} of ${LIVES.max} lives left`);
+      if (p.damage !== last.damage && refs.damage.current) {
+        last.damage = p.damage;
+        const fill = refs.damage.current.querySelector('i');
+        if (fill) fill.style.transform = `scaleX(${Math.max(0, 1 - p.damage / DAMAGE.max)})`;
+        refs.damage.current.setAttribute('aria-label', `${Math.round(p.damage)}% damage`);
       }
-      refs.lives.current?.classList.toggle('shielded', p.invuln > 0);
+      refs.damage.current?.classList.toggle('shielded', p.invuln > 0);
       if (refs.flash.current) refs.flash.current.style.opacity = reducedMotion ? '0' : String(p.flash * 0.6);
       if (refs.speedlines.current) {
         refs.speedlines.current.style.opacity = reducedMotion ? '0' : String(p.boosting ? 0.75 : clamp((frac - 0.6) * 1.5, 0, 0.4));
@@ -112,7 +113,7 @@ export function Hud() {
           el.innerHTML = `<b>${e.close ? 'CLOSE PASS' : 'NEAR MISS'}</b><span>+${e.points}</span>`;
         } else {
           el.className = 'popup hit';
-          el.innerHTML = e.livesLeft > 0 ? `<b>CONTACT</b><span>${e.livesLeft} left</span>` : '<b>WRECKED</b>';
+          el.innerHTML = e.totalDamage < DAMAGE.wreckAt ? `<b>CONTACT</b><span>${Math.round(e.totalDamage)}% damage</span>` : '<b>WRECKED</b>';
         }
         const reducedMotion = useGameStore.getState().settings.reducedMotion;
         const removePopup = () => el.remove();
@@ -149,10 +150,8 @@ export function Hud() {
           </div>
         </div>
         <div className="hud-actions">
-          <div className="lives" ref={refs.lives} role="img" aria-label={`${LIVES.max} lives left`}>
-            {Array.from({ length: LIVES.max }, (_, i) => (
-              <i key={i} />
-            ))}
+          <div className="damage-meter" ref={refs.damage} role="img" aria-label="0% damage">
+            <span>Damage</span><i />
           </div>
           <button type="button" className="icon-btn" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => update({ muted: !muted })}>
             {muted ? <MuteIcon /> : <SoundIcon />}

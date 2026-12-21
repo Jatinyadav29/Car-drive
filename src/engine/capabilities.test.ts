@@ -130,6 +130,7 @@ describe('spawner fairness per car (ADR-008)', () => {
       for (let frame = 0; frame < 60 * 60 * 3; frame++) {
         if (frame % 90 === 0) input = randomInput(rng);
         g.player.lives = 99;
+        g.player.damage = 0;
         g.step(DT, input);
       }
       const shifted = rows.filter((r) => r.shift > 0);
@@ -150,8 +151,9 @@ describe('spawner fairness per car (ADR-008)', () => {
         for (let frame = 0; frame < 60 * 60 * 4; frame++) {
           if (frame % 90 === 0) input = randomInput(rng);
           g.player.lives = 99;
+          g.player.damage = 0;
           g.step(DT, input);
-          const active = g.obstacles.filter((o) => o.active && o.z < -6);
+          const active = g.obstacles.filter((o) => o.active && o.kind !== 'coin' && o.z < -6);
           for (const a of active) {
             const lanes = new Set<number>();
             for (const b of active) {
@@ -174,6 +176,7 @@ describe('spawner fairness per car (ADR-008)', () => {
       const rows = recordRows(g);
       for (let frame = 0; frame < 60 * 60 * 3; frame++) {
         g.player.lives = 99;
+        g.player.damage = 0;
         g.step(DT, { ...idle, throttle: true });
       }
       return Math.min(...rows.filter((r) => r.shift > 0).map((r) => r.gap));

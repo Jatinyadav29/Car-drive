@@ -3,6 +3,8 @@ import type { BodyState } from './handling';
 
 /** The simulation's phase. The app adds `garage` on top (state/phase.ts). */
 export type SimPhase = 'menu' | 'playing' | 'paused' | 'over';
+export type GameMode = 'endless' | 'timeAttack' | 'twoWay';
+export type Weather = 'dry' | 'rain';
 
 /** Continuous input sampled once per frame. */
 export interface InputState {
@@ -48,6 +50,7 @@ export interface PlayerState {
   boosting: boolean;
   braking: boolean;
   lives: number;
+  damage: number;
   invuln: number;
   shake: number;
   flash: number;
@@ -69,11 +72,13 @@ export interface RunStats {
   nearMisses: number;
   bestCombo: number;
   duration: number;
+  coins?: number;
 }
 
 export type GameEvent =
-  | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; side: -1 | 1 }
-  | { type: 'hit'; livesLeft: number }
+  | { type: 'nearMiss'; close: boolean; points: number; combo: number; multiplier: number; tier: string; side: -1 | 1 }
+  | { type: 'hit'; livesLeft: number; damage: number; totalDamage: number; impactSpeed: number }
+  | { type: 'coin'; amount: number }
   | { type: 'comboEnd'; combo: number }
   | { type: 'shift'; from: number; to: number; direction: -1 | 1 }
   | { type: 'backfire' }

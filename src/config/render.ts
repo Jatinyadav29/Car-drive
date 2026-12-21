@@ -45,13 +45,12 @@ export interface QualityProfile {
   motionBlur: boolean;
   streaks: boolean;
   treeFraction: number;
-  antialias: boolean;
 }
 
 export const QUALITY: Record<QualityTier, QualityProfile> = {
-  low: { dpr: [0.75, 1], bloom: false, motionBlur: false, streaks: true, treeFraction: 0.4, antialias: false },
-  medium: { dpr: [1, 1.5], bloom: true, motionBlur: false, streaks: true, treeFraction: 0.7, antialias: false },
-  high: { dpr: [1, 2], bloom: true, motionBlur: true, streaks: true, treeFraction: 1, antialias: true },
+  low: { dpr: [0.75, 1], bloom: false, motionBlur: false, streaks: true, treeFraction: 0.4 },
+  medium: { dpr: [1, 1.5], bloom: true, motionBlur: false, streaks: true, treeFraction: 0.7 },
+  high: { dpr: [1, 2], bloom: true, motionBlur: true, streaks: true, treeFraction: 1 },
 };
 
 export const PERFORMANCE = {
@@ -60,7 +59,8 @@ export const PERFORMANCE = {
   sampleSeconds: 2.5,
   /** Ignore the first seconds after (re)start while shaders warm up. */
   warmupSeconds: 2,
-  maxFrameDelta: 1 / 20,
+  simulationStep: 1 / 60,
+  maxFrameDelta: 0.1,
 } as const;
 
 export const ASSETS = {

@@ -1,5 +1,8 @@
 import {
   CAMERA,
+  COINS,
+  DAMAGE,
+  MODES,
   PROFILES,
   STARTER,
   type CarId,
@@ -11,6 +14,7 @@ import {
   ROAD,
   ROAD_HALF_WIDTH,
   SCORING,
+  WEATHER,
 } from '../config';
 import { lateralSpeedAt, playerCapabilities, type CarCapabilities } from './capabilities';
 import { createDrivetrain, manualShift, stepDrivetrain, type Drivetrain, type ShiftMode } from './gearbox';
@@ -20,9 +24,19 @@ import { holdThrottle, roadLoad } from './resistance';
 import { difficultyAt, difficultyParams, type DifficultyParams } from './difficulty';
 import { approach, clamp, createRng, damp, type Rng } from './math';
 import { Traffic } from './traffic';
+import { InputLog } from './inputLog';
+import type { DifficultyPreset } from './difficulty';
+import type { GameMode, Weather } from './types';
 import type { GameEvent, InputState, Obstacle, PlayerState, RunStats, SimPhase } from './types';
 
 type Listener = (event: GameEvent) => void;
+
+export function comboTier(combo: number): 'Warmup' | 'Flow' | 'Surge' | 'Afterburn' {
+  if (combo >= 12) return 'Afterburn';
+  if (combo >= 8) return 'Surge';
+  if (combo >= 4) return 'Flow';
+  return 'Warmup';
+}
 
 /** Within this much above its target speed (m/s) the car holds the speed rather than lifting off. */
 const HOLD_TOLERANCE = 0.05;
@@ -36,6 +50,7 @@ const freshPlayer = (): PlayerState => ({
   boosting: false,
   braking: false,
   lives: LIVES.max,
+  damage: 0,
   invuln: 0,
   shake: 0,
   flash: 0,
@@ -54,6 +69,7 @@ const freshStats = (): RunStats => ({
   nearMisses: 0,
   bestCombo: 0,
   duration: 0,
+  coins: 0,
 });
 
 /**
@@ -73,6 +89,13 @@ export class Game {
   scroll = 0;
   level = 0;
   params: DifficultyParams = difficultyParams(0);
+  preset: DifficultyPreset = 'normal';
+  mode: GameMode = 'endless';
+  weather: Weather = 'dry';
+  readonly inputLog = new InputLog();
+  runTick = 0;
+  private accumulator = 0;
+  readonly seed: number;
   /** Lane chosen by a swipe; null when steering manually. */
   laneTarget: number | null = null;
   /** Engine and gearbox (task 2.2). Runs in every phase, so rpm and gear are always live for the HUD and audio. */
@@ -109,6 +132,7 @@ export class Game {
   private listeners = new Set<Listener>();
 
   constructor(seed = Date.now()) {
+    this.seed = seed;
     this.rng = createRng(seed);
     this.traffic = new Traffic(this.rng);
   }
@@ -139,20 +163,27 @@ export class Game {
    * player's top speed, lateral speed and brake floor, and the spawner sizes
    * its gaps from the same values. Defaults to the active driving profile.
    */
-  start(caps: CarCapabilities = playerCapabilities(this.profile)) {
+  start(capsOrPreset: CarCapabilities | DifficultyPreset = playerCapabilities(this.profile), mode: GameMode = 'endless', weather: Weather = 'dry', upgradedCaps?: CarCapabilities) {
+    const legacyCaps = typeof capsOrPreset === 'string' ? undefined : capsOrPreset;
+    this.preset = typeof capsOrPreset === 'string' ? capsOrPreset : 'normal';
+    this.mode = mode;
+    this.weather = weather;
     const { halfWidth, halfLength } = this.player;
     this.player = { ...freshPlayer(), halfWidth, halfLength, speed: this.player.speed };
     this.stats = freshStats();
     this.combo = 0;
     this.comboTimer = 0;
     this.multiplier = 1;
+    this.runTick = 0;
+    this.accumulator = 0;
+    this.inputLog.reset();
     this.laneTarget = null;
     this.queuedShift = 0;
     this.announcedGear = this.drivetrain.gear;
     this.backfireCooldown = 0;
     this.level = 0;
-    this.params = difficultyParams(0);
-    this.traffic.reset(caps);
+    this.params = difficultyParams(0, this.preset, this.mode === 'twoWay');
+    this.traffic.reset(upgradedCaps ?? legacyCaps ?? playerCapabilities(this.profile));
     this.phase = 'playing';
   }
 
@@ -209,13 +240,23 @@ export class Game {
 
   step(rawDt: number, input: InputState) {
     if (this.phase === 'paused') return;
+    this.accumulator += Math.min(rawDt, PERFORMANCE.maxFrameDelta);
+    while (this.accumulator + 1e-9 >= PERFORMANCE.simulationStep) {
+      if (this.phase === 'playing') { this.inputLog.append(input); this.runTick++; }
+      this.stepFrame(PERFORMANCE.simulationStep, input);
+      this.accumulator = Math.max(0, this.accumulator - PERFORMANCE.simulationStep);
+    }
+  }
+
+  private stepFrame(rawDt: number, input: InputState) {
+    if (this.phase === 'paused') return;
     const dt = Math.min(rawDt, PERFORMANCE.maxFrameDelta);
     this.time += dt;
     this.backfireCooldown = Math.max(0, this.backfireCooldown - dt);
 
     if (this.phase === 'playing') {
       this.level = difficultyAt(this.stats.distance);
-      this.params = difficultyParams(this.level);
+      this.params = difficultyParams(this.level, this.preset, this.mode === 'twoWay');
     }
 
     this.updatePlayer(dt, input);
@@ -231,6 +272,10 @@ export class Game {
       this.resolveContacts();
       // The last hit may have ended the run: no score after the gameOver event.
       if (this.phase === 'playing') this.updateScore(dt);
+      if (this.mode === 'timeAttack' && this.stats.duration >= MODES.timeAttackSeconds) {
+        this.phase = 'over';
+        this.emit({ type: 'gameOver' });
+      }
     }
   }
 
@@ -382,9 +427,10 @@ export class Game {
       }
     }
     // Speed-sensitive steering, limited by the tyres' grip (2.5).
-    const lateralMax = lateralSpeedAt(caps, p.speed);
+    const lateralMax = lateralSpeedAt(caps, p.speed) * (this.weather === 'rain' ? WEATHER.wetLateralSpeed : 1);
     const response = steerResponseAt(handling, p.speed, caps.topSpeed);
-    const tyreAccel = stepLateral(p, handling, caps.lateralGrip, axis * lateralMax, response, dt);
+    const grip = caps.lateralGrip * (this.weather === 'rain' ? WEATHER.wetGrip : 1);
+    const tyreAccel = stepLateral(p, handling, grip, axis * lateralMax, response, dt);
     p.x += p.vx * dt;
     const limit = ROAD_HALF_WIDTH - p.halfWidth - PLAYER.edgeMargin;
     if (Math.abs(p.x) > limit) {
@@ -409,6 +455,12 @@ export class Game {
       const dz = Math.abs(o.z);
       const reachZ = p.halfLength + o.halfLength;
       const dx = Math.abs(o.x - p.x);
+      if (o.kind === 'coin' && dz < reachZ && dx < p.halfWidth + o.halfWidth) {
+        o.active = false;
+        this.stats.coins = (this.stats.coins ?? 0) + COINS.value;
+        this.emit({ type: 'coin', amount: COINS.value });
+        continue;
+      }
       if (!o.hit && dz < reachZ && dx < hitHalfWidth + o.halfWidth && p.invuln <= 0) {
         this.hit(o);
         if (this.phase !== 'playing') return;
@@ -435,6 +487,7 @@ export class Game {
     this.stats.score += points;
     this.stats.nearMisses += 1;
     this.stats.bestCombo = Math.max(this.stats.bestCombo, this.combo);
+    const tier = comboTier(this.combo);
     this.player.nitro = Math.min(1, this.player.nitro + (close ? NITRO.closePassRefill : NITRO.nearMissRefill));
     this.emit({
       type: 'nearMiss',
@@ -442,6 +495,7 @@ export class Game {
       points,
       combo: this.combo,
       multiplier: this.multiplier,
+      tier,
       side: o.x < this.player.x ? -1 : 1,
     });
   }
@@ -456,6 +510,9 @@ export class Game {
   private hit(o: Obstacle) {
     const p = this.player;
     o.hit = true;
+    const impactSpeed = Math.abs(p.speed - o.speed);
+    const damage = Math.min(DAMAGE.maxPerImpact, DAMAGE.base + impactSpeed * DAMAGE.perMeterPerSecond);
+    p.damage = Math.min(DAMAGE.max, p.damage + damage);
     p.lives -= 1;
     p.invuln = LIVES.invulnSeconds;
     p.speed = Math.max(this.minSpeed(), p.speed * LIVES.hitSpeedFactor);
@@ -470,8 +527,8 @@ export class Game {
     p.body.rollRate += away * this.profile.handling.hitRollKick;
     this.laneTarget = null;
     this.endCombo();
-    this.emit({ type: 'hit', livesLeft: p.lives });
-    if (p.lives <= 0) {
+    this.emit({ type: 'hit', livesLeft: p.lives, damage, totalDamage: p.damage, impactSpeed });
+    if (p.damage >= DAMAGE.wreckAt) {
       this.phase = 'over';
       this.emit({ type: 'gameOver' });
     }

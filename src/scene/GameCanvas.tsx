@@ -8,15 +8,18 @@ import { game } from '../engine/game';
 import { input } from '../engine/input';
 import { selectTier, useGameStore } from '../state/store';
 import { CameraRig } from './CameraRig';
-import { Car } from './Car';
+import { Car, GhostPlayback } from './Car';
 import { Effects } from './Effects';
 import { Road } from './Road';
+import { Rain } from './Rain';
 import { Showroom, Turntable } from './Showroom';
 import { Sky } from './Sky';
 import { SpeedStreaks } from './SpeedStreaks';
 import { Streetlights } from './Streetlights';
 import { Traffic } from './Traffic';
 import { Trees } from './Trees';
+
+const GL_OPTIONS = { antialias: false, powerPreference: 'high-performance', stencil: false } as const;
 
 /** Advances the simulation before anything else renders this frame. */
 function GameLoop() {
@@ -95,8 +98,9 @@ export default function GameCanvas() {
   const garage = useGameStore(s => s.phase === 'garage');
   const paused = useGameStore((s) => s.phase === 'paused');
   const reducedMotion = useGameStore((s) => s.settings.reducedMotion);
+  const raining = useGameStore((s) => s.settings.weather === 'rain');
+  const ghostRecord = useGameStore((s) => s.ghost);
   const profile = QUALITY[tier];
-  const usePost = profile.bloom || profile.motionBlur;
 
   useEffect(() => () => audio.dispose(), []);
 
@@ -105,7 +109,7 @@ export default function GameCanvas() {
       className="game-canvas"
       dpr={profile.dpr}
       frameloop={paused ? 'demand' : 'always'}
-      gl={{ antialias: !usePost && profile.antialias, powerPreference: 'high-performance', stencil: false }}
+      gl={GL_OPTIONS}
       camera={{ fov: CAMERA.fovBase, near: 0.1, far: 600, position: [0, CAMERA.chase.height, CAMERA.chase.distance] }}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -125,15 +129,18 @@ export default function GameCanvas() {
         <Streetlights />
         <Trees fraction={profile.treeFraction} />
         <Traffic />
+        {raining && <Rain />}
+        {ghostRecord && <GhostPlayback />}
         {profile.streaks && !reducedMotion && <SpeedStreaks />}
       </group>
       {garage && <Showroom />}
+      {useGameStore(s => s.ghost) && <GhostPlayback />}
       <Turntable>
         <ModelErrorBoundary key={selectedCar}>
           <Car id={selectedCar} />
         </ModelErrorBoundary>
       </Turntable>
-      {usePost && <Effects bloom={profile.bloom} motionBlur={profile.motionBlur} multisampling={profile.antialias ? 4 : 0} />}
+      <Effects enabled={profile.bloom || profile.motionBlur} motionBlur={profile.motionBlur} />
       <PerfMonitor />
     </Canvas>
   );
